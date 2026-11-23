@@ -411,13 +411,17 @@ body.sheet-open { overflow: hidden; }
 }
 .payadd .btn { flex: none; height: 38px; }
 .payhead, .payrow {
-  display: grid; grid-template-columns: minmax(0, 1fr) 26px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 92px;
   gap: 7px; align-items: center;
 }
 .payhead { padding: 4px 0 2px; font-size: 10.5px; color: var(--ink3); font-weight: 700; }
+.payhead span:last-child { text-align: right; }
 .payrow { padding: 2px 0; }
 .sform .payrow input { height: 40px; font-size: 14px; }
 .paylist { padding-bottom: 2px; }
+.payacts { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.payacts .iconbtn.tiny { width: 28px; height: 28px; font-size: 14px; font-weight: 800; }
+.payacts .iconbtn.tiny[disabled] { opacity: .28; cursor: default; }
 .toggle {
   height: 28px; padding: 0 9px; border-radius: 8px; font-size: 11.5px; font-weight: 800;
   background: #f1f4fa; color: var(--ink3);
@@ -3050,18 +3054,26 @@ function paySheet() {
     ui.payDraft = normalizePayMethods(state.payMethods).map(function (p) { return { name: p, was: p }; });
   }
   var d = ui.payDraft;
+  var last = d.length - 1;
   return '<form data-form="pay" class="sform" novalidate>' +
     '<p class="hintline">기록할 때 고를 결제수단이에요. 카드 이름이나 계좌 이름을 그대로 넣어 두세요.</p>' +
-    (d.length ? '<div class="payhead"><span>이름</span><span></span></div>' +
+    (d.length ? '<div class="payhead"><span>이름</span><span>순서 · 삭제</span></div>' +
       '<div class="paylist">' + d.map(function (r, i) {
+        var who = r.name ? esc(r.name) : '결제수단';
         return '<div class="payrow" data-payrow="' + i + '">' +
           '<input class="payname" data-payfield="name" data-idx="' + i + '" maxlength="20" value="' + esc(r.name) + '" aria-label="결제수단 이름">' +
+          '<div class="payacts">' +
+          '<button type="button" class="iconbtn tiny paymove" data-act="movePayUp" data-idx="' + i + '"' +
+          ' aria-label="' + who + ' 위로 이동" title="순서를 위로"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+          '<button type="button" class="iconbtn tiny paymove" data-act="movePayDown" data-idx="' + i + '"' +
+          ' aria-label="' + who + ' 아래로 이동" title="순서를 아래로"' + (i === last ? ' disabled' : '') + '>↓</button>' +
           '<button type="button" class="iconbtn tiny" data-act="delPayDraft" data-idx="' + i + '" aria-label="결제수단 삭제">✕</button>' +
+          '</div>' +
           '</div>';
       }).join('') + '</div>'
       : '<p class="empty-line">결제수단이 없어요. 아래에서 추가해 주세요.</p>') +
     '<button type="button" class="btn ghost sm addcat" data-act="addPayDraft">' + icon('plus', 15) + '새 결제수단</button>' +
-    '<p class="hintline">이름을 바꾸면 그 결제수단으로 적어 둔 지난 기록도 함께 바뀌어요.</p>' +
+    '<p class="hintline">↑ ↓ 로 순서를 바꾸면 기록 시트의 칩·필터도 그 순서로 나와요. 이름을 바꾸면 그 결제수단으로 적어 둔 지난 기록도 함께 바뀌어요.</p>' +
     '<div class="sheet-foot"><span></span><button type="submit" class="btn primary">저장</button></div>' +
     '</form>';
 }
@@ -3259,6 +3271,20 @@ function syncPayDraftFromForm() {
     if (r) r.name = String(f.value || '').slice(0, 20);
   });
 }
+function movePayDraftRow(i, dir) {
+  syncPayDraftFromForm();
+  var list = ui.payDraft || [];
+  var j = i + dir;
+  if (!list.length || i < 0 || i >= list.length || j < 0 || j >= list.length) return false;
+  var row = list[i];
+  list[i] = list[j];
+  list[j] = row;
+  renderSheet();
+  var btn = document.querySelector('#sheetroot .payrow[data-payrow="' + j + '"] [data-act="' +
+    (dir < 0 ? 'movePayUp' : 'movePayDown') + '"]');
+  if (btn && !btn.disabled) { try { btn.focus(); } catch (e) { } }
+  return true;
+}
 function formValues(form) {
   var out = {};
   if (!form) return out;
@@ -3438,6 +3464,9 @@ var actions = {
     if (ui.payDraft && ui.payDraft[i]) ui.payDraft.splice(i, 1);
     renderSheet();
   },
+  /* 순서 변경 — 초안 배열에서 두 줄을 맞바꾼다. 기록(tx.pay)의 글자는 건드리지 않는다 */
+  movePayUp: function (d) { movePayDraftRow(int(d.idx), -1); },
+  movePayDown: function (d) { movePayDraftRow(int(d.idx), 1); },
   saveTx: function () { var f = currentForm(); if (f) submitTx(f); },
   deleteTx: function (d) {
     ui.confirm = {
