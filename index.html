@@ -289,6 +289,12 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .txrow:active { background: #f8faff; }
 .txrow .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .txmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.txname { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.txname b { flex: 0 1 auto; }
+.fxbadge {
+  flex: none; font-style: normal; font-size: 10.5px; font-weight: 800;
+  color: #8a5a00; background: #fff2d2; border-radius: 6px; padding: 1px 6px; line-height: 1.5;
+}
 .txmain b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .txmain em { font-style: normal; font-size: 11.5px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .txamt { font-size: 14.5px; font-weight: 800; font-variant-numeric: tabular-nums; flex: none; }
@@ -297,6 +303,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .txtablewrap { display: none; }
 .tag { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
 .tag.out { background: var(--red-soft); color: var(--red); }
+.tag.fx { background: #fff2d2; color: #8a5a00; }
 .tag.in { background: var(--green-soft); color: var(--green); }
 
 /* ---------- 대출 ---------- */
@@ -476,6 +483,21 @@ body.sheet-open { overflow: hidden; }
 .sect h3 { font-size: 13.5px; font-weight: 800; margin: 8px 0 6px; }
 .sect h3 em { font-style: normal; font-size: 11.5px; color: var(--ink3); font-weight: 600; margin-left: 6px; }
 .hintline { font-size: 11.5px; color: var(--ink3); margin-top: 8px; line-height: 1.5; }
+/* 매달 고정 체크 */
+.checkrow {
+  display: flex; align-items: flex-start; gap: 9px; margin: 12px 0 4px;
+  padding: 10px 12px; border: 1px solid var(--line2); border-radius: 12px; background: #fbfcfe;
+}
+.checkrow input[type="checkbox"] {
+  width: 20px; height: 20px; flex: none; margin: 1px 0 0; accent-color: var(--accent);
+}
+.checkrow span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.checkrow b { font-size: 13.5px; font-weight: 700; }
+.checkrow em { font-style: normal; font-size: 11.5px; color: var(--ink3); }
+.fxnote {
+  margin: 12px 0 4px; padding: 9px 11px; border-radius: 10px;
+  background: #fff8e8; color: #8a5a00; font-size: 11.5px; line-height: 1.5;
+}
 .cathead, .catrow {
   display: grid; grid-template-columns: minmax(0, 1fr) 96px 46px 26px;
   gap: 7px; align-items: center;
@@ -1268,6 +1290,9 @@ function normalize(raw) {
       memo: String(t.memo || '').slice(0, 80),
       cat: cat,
       pay: type === 'expense' ? String(t.pay || '').slice(0, 20) : '',
+      /* 매달 고정 — 원본은 fixed, 자동 생성분은 recurOrigin(원본 id)을 들고 있다 */
+      fixed: !!t.fixed,
+      recurOrigin: String(t.recurOrigin || '').slice(0, 80),
       ts: int(t.ts) || 0
     });
   });
@@ -1312,6 +1337,11 @@ function normalize(raw) {
 
   st.payMethods = normalizePayMethods(src.payMethods);
 
+  /* 자동 생성한 달 중 사용자가 지운 달 — 다시 만들지 않는다 (방 meta 로 두 기기에 함께 간다) */
+  st.recurSkipped = {};
+  var skip = (src.recurSkipped && typeof src.recurSkipped === 'object' && !Array.isArray(src.recurSkipped)) ? src.recurSkipped : {};
+  Object.keys(skip).forEach(function (k) { if (skip[k]) st.recurSkipped[String(k)] = 1; });
+
   st.tx.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
   return st;
 }
@@ -1329,7 +1359,7 @@ function lsSet(k, v) {
 function saveState() {
   var ok = lsSet(STORE, JSON.stringify({
     v: APP_VERSION, tx: state.tx, cats: state.cats, loans: state.loans, settings: state.settings,
-    payMethods: state.payMethods,
+    payMethods: state.payMethods, recurSkipped: state.recurSkipped,
     savedAt: Date.now()
   }));
   if (ok) metaSet({ savedAt: Date.now() });
@@ -1614,15 +1644,78 @@ function updateTx(id, patch) {
   return merged;
 }
 function delTx(id) {
+  var target = null;
+  state.tx.forEach(function (t) { if (t.id === id) target = t; });
   var before = state.tx.length;
   state.tx = state.tx.filter(function (t) { return t.id !== id; });
   if (state.tx.length === before) return false;
+  /* 매달 고정으로 자동 만들어진 달을 지우면 그 달은 다시 만들지 않는다 */
+  if (target && target.recurOrigin) {
+    if (!state.recurSkipped) state.recurSkipped = {};
+    state.recurSkipped[id] = 1;
+    saveState();
+    syncPushMeta();
+  }
   saveState();
   syncRemoveTx(id);
   return true;
 }
 function sortTx() {
   state.tx.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
+}
+
+/* ---------- 매달 고정 (같은 날 자동 반복) ----------
+ * fixed: true 이고 recurOrigin 이 없는 기록 하나를 '원본'으로 두고,
+ * 그 다음 달부터 이번 달까지 같은 날(그 달에 없는 날이면 말일)로 기록을 만든다.
+ * 만든 기록의 id 는 'fx_<원본id>_<연월>' 로 정해져 있어서, 부부 두 기기가 각자 열어 만들어도
+ * 같은 id 로 합쳐져 한 달에 두 건이 생기지 않는다. */
+function daysInYm(ym) {
+  var y = parseInt(String(ym).slice(0, 4), 10);
+  var m = parseInt(String(ym).slice(5, 7), 10);
+  if (!isFinite(y) || !isFinite(m)) return 28;
+  return new Date(y, m, 0).getDate();
+}
+function recurIdFor(originId, ym) { return 'fx_' + originId + '_' + ym; }
+function recurSkipHas(id) {
+  if (state.recurSkipped && state.recurSkipped[id]) return true;
+  try { return !!tombAt(id); } catch (e) { return false; }
+}
+function fixedOrigins() {
+  return state.tx.filter(function (t) { return t.fixed && !t.recurOrigin; });
+}
+function applyRecurring(opts) {
+  opts = opts || {};
+  var upto = monthOf(todayKey());
+  var made = [];
+  fixedOrigins().forEach(function (o) {
+    var day = int(String(o.date).slice(8, 10)) || 1;
+    var m = addMonths(monthOf(o.date), 1);
+    var guard = 0;
+    while (isMonthKey(m) && m <= upto && guard < 240) {
+      guard++;
+      var id = recurIdFor(o.id, m);
+      var exists = false;
+      for (var i = 0; i < state.tx.length; i++) if (state.tx[i].id === id) { exists = true; break; }
+      if (!exists && !recurSkipHas(id)) {
+        var d = Math.min(day, daysInYm(m));
+        var t = normalize({
+          cats: state.cats,
+          tx: [{
+            id: id, date: m + '-' + ('0' + d).slice(-2), type: o.type, amount: o.amount,
+            cat: o.cat, desc: o.desc, memo: o.memo, pay: o.pay, recurOrigin: o.id
+          }]
+        }).tx[0];
+        if (t) { t.id = id; t.ts = Date.now(); state.tx.push(t); made.push(t); }
+      }
+      m = addMonths(m, 1);
+    }
+  });
+  if (made.length) {
+    sortTx();
+    saveState();
+    if (!opts.quiet) made.forEach(function (t) { syncPushTx(t); });
+  }
+  return made;
 }
 
 /* ---------- 대출 조작 ---------- */
@@ -1869,7 +1962,7 @@ function backupObject() {
   return {
     v: APP_VERSION, app: APP_NAME, exportedAt: new Date().toISOString(),
     tx: state.tx, cats: state.cats, loans: state.loans, settings: state.settings,
-    payMethods: state.payMethods
+    payMethods: state.payMethods, recurSkipped: state.recurSkipped
   };
 }
 function importObject(obj) {
@@ -1879,6 +1972,7 @@ function importObject(obj) {
   state.loans = st.loans;
   state.settings = st.settings;
   state.payMethods = st.payMethods;
+  state.recurSkipped = st.recurSkipped;
   saveState();
   syncPushAll();
   return st;
@@ -2035,6 +2129,7 @@ function metaPayload() {
     cats: state.cats,
     settings: state.settings,
     payMethods: normalizePayMethods(state.payMethods),
+    recurSkipped: state.recurSkipped || {},
     updatedAt: Date.now()
   };
 }
@@ -2173,6 +2268,13 @@ function applyRemoteMeta(meta) {
     var pm = normalizePayMethods(meta.payMethods);
     if (JSON.stringify(pm) !== JSON.stringify(normalizePayMethods(state.payMethods))) { state.payMethods = pm; changed = true; }
   }
+  /* 매달 고정으로 지운 달 목록 — 합집합으로만 늘어나므로 두 기기 것을 합치면 된다 */
+  if (meta.recurSkipped && typeof meta.recurSkipped === 'object' && !Array.isArray(meta.recurSkipped)) {
+    if (!state.recurSkipped) state.recurSkipped = {};
+    Object.keys(meta.recurSkipped).forEach(function (id) {
+      if (meta.recurSkipped[id] && !state.recurSkipped[id]) { state.recurSkipped[id] = 1; changed = true; }
+    });
+  }
   return changed;
 }
 
@@ -2201,6 +2303,9 @@ function syncPull(opts) {
       }
       if (ml.list.length !== state.loans.length || ml.dirty) { state.loans = ml.list; changed = true; }
       if (applyRemoteMeta(room.meta)) changed = true;
+      /* 합친 기록에 새 '매달 고정' 원본이 있으면 이번 달까지의 기록을 채운다 */
+      var made = applyRecurring({ quiet: true });
+      if (made.length) changed = true;
       /* 옛 방(meta 에 payMethods 없음)이면 이 기기의 결제수단을 방에 올려 둔다 */
       var metaNeedsPays = !!(room.meta && typeof room.meta === 'object' && !Array.isArray(room.meta.payMethods));
       if (changed) saveState();
@@ -2210,7 +2315,7 @@ function syncPull(opts) {
       if (remoteEmpty && (opts.join || !metaGet().lastPushAt)) {
         return syncPushAll().then(function () { syncStartStream(); return true; });
       }
-      if (mt.dirty || ml.dirty) {
+      if (mt.dirty || ml.dirty || made.length) {
         return syncPushAll().then(function () { syncStartStream(); return changed; });
       }
       if (metaNeedsPays) syncPushMeta();
@@ -2340,6 +2445,8 @@ function applyStreamEvent(ev) {
     metaSet({ lastSync: Date.now() });
     safeRender();
   }
+  /* 다른 기기에서 '매달 고정'을 켜거나 새 달이 왔으면 여기서도 채운다 */
+  applyRecurring();
 }
 function syncStartStream() {
   syncCloseStream();
@@ -2965,6 +3072,10 @@ function txSheet() {
       return '<option value="' + c.id + '"' + (c.id === cat ? ' selected' : '') + '>' + esc(c.name) + '</option>';
     }).join('') + '</select></label>' +
     '</div>' +
+    (f.recurOrigin
+      ? '<p class="fxnote">「매달 고정」으로 자동 만들어진 기록이에요. 여기서 금액을 고쳐도 다음 달은 원본 기록을 따라가요.</p>'
+      : '<label class="checkrow"><input type="checkbox" name="fixed"' + (f.fixed ? ' checked' : '') + '>' +
+      '<span><b>매달 고정</b><em>다음 달부터 같은 날 자동으로 기록해요</em></span></label>') +
     '<label class="field"><span class="lbl">설명</span>' +
     '<input name="desc" value="' + esc(f.desc || '') + '" placeholder="' + (type === 'income' ? '예: 급여' : '예: 마트 장보기') + '" autocomplete="off"></label>' +
     (type === 'expense' ? '<div class="field"><span class="lbl">결제수단</span><div class="chiprow paychips">' +
@@ -3308,6 +3419,11 @@ function formValues(form) {
   if (!form) return out;
   Array.prototype.forEach.call(form.elements, function (f) {
     if (!f.name) return;
+    /* 체크박스는 체크했을 때만 값이 있다 */
+    if ((f.type === 'checkbox' || f.type === 'radio') && !f.checked) {
+      if (out[f.name] === undefined) out[f.name] = '';
+      return;
+    }
     out[f.name] = f.value;
   });
   return out;
@@ -3324,13 +3440,16 @@ function submitTx(form) {
     cat: v.cat,
     desc: String(v.desc || '').trim(),
     memo: String(v.memo || '').trim(),
-    pay: ui.form.pay || ''
+    pay: ui.form.pay || '',
+    fixed: !!v.fixed
   };
   if (editId) updateTx(editId, data);
   else {
     var t = addTx(data);
     if (t) { ui.month = monthOf(t.date); }
   }
+  /* 매달 고정을 켰으면 지난 달부터 이번 달까지의 기록을 바로 채운다 */
+  if (data.fixed) applyRecurring();
   closeSheet();
   render();
   toast(editId ? '고쳤어요' : '기록했어요');
@@ -3503,6 +3622,8 @@ var actions = {
       desc: f.desc,
       memo: f.memo,
       pay: f.pay,
+      fixed: false,
+      recurOrigin: '',
       payAdd: false,
       payNew: ''
     };
@@ -3864,7 +3985,8 @@ function txBodyHtml(list) {
       items.map(function (t) {
         return '<button type="button" class="txrow" data-act="openTxEdit" data-id="' + t.id + '">' +
           '<i class="dot" style="background:' + catColor(t.cat) + '"></i>' +
-          '<span class="txmain"><b>' + esc(t.desc || catName(t.cat)) + '</b>' +
+          '<span class="txmain"><span class="txname"><b>' + esc(t.desc || catName(t.cat)) + '</b>' +
+          (t.fixed || t.recurOrigin ? '<i class="fxbadge">고정</i>' : '') + '</span>' +
           '<em>' + esc(catName(t.cat)) + (t.pay ? ' · ' + esc(t.pay) : '') + (t.memo ? ' · ' + esc(t.memo) : '') + '</em></span>' +
           '<span class="txamt ' + (t.type === 'income' ? 'pos' : '') + '">' +
           (t.type === 'income' ? '+' : '−') + fmt(t.amount) + '</span></button>';
@@ -3878,7 +4000,8 @@ function txBodyHtml(list) {
       if (t.memo) sub.push(t.memo);
       return '<tr data-act="openTxEdit" data-id="' + t.id + '">' +
         '<td class="nowrap">' + esc(dayLabel(t.date)) + '</td>' +
-        '<td><span class="tag ' + (t.type === 'income' ? 'in' : 'out') + '">' + (t.type === 'income' ? '수입' : '지출') + '</span></td>' +
+        '<td><span class="tag ' + (t.type === 'income' ? 'in' : 'out') + '">' + (t.type === 'income' ? '수입' : '지출') + '</span>' +
+        (t.fixed || t.recurOrigin ? ' <span class="tag fx">고정</span>' : '') + '</td>' +
         '<td class="nowrap"><i class="dot" style="background:' + catColor(t.cat) + '"></i>' + esc(catName(t.cat)) + '</td>' +
         '<td class="desc">' + esc(t.desc || '') + (sub.length ? ' <em class="memo">' + esc(sub.join(' · ')) + '</em>' : '') + '</td>' +
         '<td class="num ' + (t.type === 'income' ? 'pos' : '') + '">' + (t.type === 'income' ? '+' : '−') + fmt(t.amount) + '</td></tr>';
@@ -3898,6 +4021,7 @@ function boot() {
   state = loadState();
   if (!isMonthKey(ui.month)) ui.month = thisMonth();
   ui.month = clampMonth(ui.month);
+  applyRecurring();
   render();
   bootSync();
 }
@@ -3917,6 +4041,7 @@ window.__budgetApp = {
   normalizePayMethods: normalizePayMethods,
   addLoan: addLoan, updateLoan: updateLoan, delLoan: delLoan, repayLoan: repayLoan,
   rolloverTable: rolloverTable, incomeTable: incomeTable, savingsTable: savingsTable, savingsOf: savingsOf,
+  applyRecurring: applyRecurring, recurIdFor: recurIdFor, fixedOrigins: fixedOrigins, daysInYm: daysInYm,
   periodStatsOf: periodStatsOf, periodStartOf: periodStartOf, periodLabel: periodLabel, periodKey: periodKey,
   expenseSumsByMonth: expenseSumsByMonth,
   loanSummary: loanSummary, monthTotals: monthTotals, loanMonthly: loanMonthly,
