@@ -193,7 +193,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .prow .pnum:nth-child(5)::before { content: "실제 "; }
 .prow .pnum.carry { color: var(--accent-dark); }
 .prow .pbar-mini { order: 3; flex: 1 0 100%; margin-top: 6px; height: 4px; border-radius: 999px; background: #eef1f7; overflow: hidden; }
-.prow .pbar-mini i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.prow .pbar-mini i { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: 999px; }
 .prow.ptotal { border-top: 1.5px solid var(--line2); font-weight: 800; }
 .prow.ptotal .pname { font-weight: 800; }
 .prow.ptotal .pnum { color: var(--ink); font-size: 13px; font-weight: 700; }
@@ -2560,8 +2560,13 @@ var TAB_LIST = [
   { id: 'savings', label: '저축', icon: 'piggy' }
 ];
 
-var CAT_COLORS = ['#2f6bff', '#f59e0b', '#8b5cf6', '#0e9f6e', '#ef6c4d', '#0ea5e9', '#db2777',
-  '#65a30d', '#7c3aed', '#0891b2', '#f97316', '#64748b', '#16a34a', '#e11d48', '#a16207', '#2563eb'];
+/* 카테고리 색 — 부드러운 파스텔 21색(흰 배경에서 눈에 띄는 정도로만 채도를 올렸다).
+ * 이웃한 줄끼리 색이 겹치지 않도록 배치해, 5줄 안에서는 가장 비슷한 두 색도 ΔE 25 이상 떨어지게 했다. */
+var CAT_COLORS = [
+  '#a3d293', '#dc95dd', '#d7c8a0', '#9e9ad1', '#e3a6aa', '#8cd1b8', '#d784ba',
+  '#d2ce89', '#a4bcd6', '#dcb8a5', '#92d784', '#ad8ada', '#d98fb3', '#92d0cc',
+  '#85afd6', '#bfd39f', '#8f8ad6', '#d8a38c', '#ddacd6', '#a9ccd7', '#88d596'
+];
 
 function icon(name, size) {
   var s = size || 20;
@@ -2787,7 +2792,7 @@ function viewSummary() {
     '<div class="ptable-head"><span>카테고리</span><span>기본예산</span><span>전월이월</span><span>한도</span><span>실제</span><span>남은돈</span>' +
     (hasPeriod ? '<span>기간 할당 <em>누적 / 예산</em></span>' : '') + '</div>' +
     roll.cats.map(function (c) {
-      return '<div class="prow" data-cat="' + c.id + '">' +
+      return '<div class="prow" data-cat="' + c.id + '" style="--c:' + catColor(c.id) + '">' +
         '<span class="pname"><i class="dot" style="background:' + catColor(c.id) + '"></i>' + esc(c.name) +
         (c.roll ? '<em class="rolltag">이월</em>' : '') + '</span>' +
         '<span class="pnum">' + fmt(c.budget) + '</span>' +
