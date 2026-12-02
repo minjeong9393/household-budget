@@ -190,7 +190,8 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .prow .pnum:nth-child(4) { order: 4; }
 .prow .pnum:nth-child(5) { order: 5; }
 .prow .pnum:nth-child(4)::before { content: "한도 "; }
-.prow .pnum:nth-child(5)::before { content: "실제 "; }
+.prow .pnum:nth-child(5)::before { content: "쓴돈 "; }
+.prow .pnum:nth-child(6)::before { content: "남은돈 "; font-size: 11.5px; font-weight: 600; color: var(--ink3); }
 .prow .pnum.carry { color: var(--accent-dark); }
 .prow .pbar-mini { order: 3; flex: 1 0 100%; margin-top: 6px; height: 4px; border-radius: 999px; background: #eef1f7; overflow: hidden; }
 .prow .pbar-mini i { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: 999px; }
@@ -614,6 +615,7 @@ body.sheet-open { overflow: hidden; }
   .prow .pnum:nth-child(2), .prow .pnum:nth-child(3) { display: block; }
   .prow .pnum { font-size: 12.5px; text-align: right; color: var(--ink2); }
   .prow .pnum::before { content: none !important; }
+  .prow .pnum:nth-child(6)::before { content: none; }
   .prow .pnum:nth-child(6) { font-size: 13px; margin-left: 0; }
   .prow .pbar-mini { display: none; }
   .pyou { display: block; }
@@ -2789,7 +2791,7 @@ function viewSummary() {
     '<div class="card-head"><h2>카테고리별 계획 · 이월</h2>' +
     '<button type="button" class="linkbtn" data-act="openBudget">예산 설정</button></div>' +
     '<div class="ptable' + (hasPeriod ? ' hasperiod' : '') + '">' +
-    '<div class="ptable-head"><span>카테고리</span><span>기본예산</span><span>전월이월</span><span>한도</span><span>실제</span><span>남은돈</span>' +
+    '<div class="ptable-head"><span>카테고리</span><span>기본예산</span><span>전월이월</span><span>한도</span><span>쓴돈</span><span>남은돈</span>' +
     (hasPeriod ? '<span>기간 할당 <em>누적 / 예산</em></span>' : '') + '</div>' +
     roll.cats.map(function (c) {
       return '<div class="prow" data-cat="' + c.id + '" style="--c:' + catColor(c.id) + '">' +
