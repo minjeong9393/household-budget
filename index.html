@@ -259,7 +259,19 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 /* 결제수단 이름은 직접 정하므로(카드·계좌 이름) 조금 더 넓게 — 모자라면 다음 줄로 넘어간다 */
 .txfilters select[data-act="setFilterPay"] { flex: 1.35 1 0; min-width: 88px; }
 .txfilters select[data-act="setFilterCat"] { min-width: 76px; }
+.txfilters .sortbtn { flex: none; margin-left: auto; }
 .txfilters .linkbtn { flex: none; }
+/* 날짜 정렬 — 결제수단 선택 옆의 작은 알약. 누르면 최신순 ↓ ↔ 오래된순 ↑ */
+.sortbtn {
+  display: inline-flex; align-items: center; gap: 3px; height: 34px; padding: 0 10px;
+  border-radius: 10px; border: 1px solid var(--line); background: #fafbfe;
+  font-size: 12.5px; font-weight: 700; color: var(--ink2); white-space: nowrap;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.sortbtn .sortico { font-size: 12px; line-height: 1; font-weight: 800; color: var(--accent-dark); }
+.sortbtn.asc { background: var(--accent-soft); border-color: #c9d8ff; color: var(--accent-dark); }
+.sortbtn:active { background: #eef2fb; }
+.sortbtn.asc:active { background: #e2eaff; }
 .searchbox .ic { position: absolute; left: 11px; color: var(--ink3); }
 .txsearch {
   width: 100%; height: 38px; border-radius: 11px; border: 1px solid var(--line);
@@ -647,6 +659,10 @@ body.sheet-open { overflow: hidden; }
   .txpanel.compact .txtablewrap { max-height: 460px; overflow-y: auto; border-radius: 12px; }
   .searchbox { flex: 0 1 230px; }
   .txfilters { flex-wrap: wrap; overflow: visible; }
+  /* PC 에서는 카테고리·결제수단 이름이 잘리지 않게 최소 폭을 주고, 자리가 모자라면
+     정렬 버튼만 다음 줄 오른쪽으로 내려간다 */
+  .txfilters select[data-act="setFilterCat"] { min-width: 112px; }
+  .txfilters select[data-act="setFilterPay"] { min-width: 124px; }
   .txtools { align-items: center; }
   .minisel { max-width: 140px; }
   .scards { grid-template-columns: repeat(4, 1fr); }
@@ -1239,6 +1255,7 @@ var ui = {
   filterCat: '',
   filterPay: '',
   q: '',
+  sortDir: 'desc',    /* 거래 목록 날짜 정렬 — desc(최신순 ↓, 기본) / asc(오래된순 ↑) */
   sheet: null,        /* 열린 시트 이름 */
   editTx: null,
   editLoan: null,
@@ -1246,6 +1263,33 @@ var ui = {
   saving: false,
   error: ''
 };
+
+/* ---------- 거래 날짜 정렬 (최신순 ↓ ↔ 오래된순 ↑) ----------
+ * 정렬 취향은 사람·기기마다 다르니 기록·예산(household_budget_v1)과 섞지 않고
+ * 이 기기의 localStorage 에만 따로 남긴다(남편 기기로 넘어가지 않는다). */
+var SORT_STORE = 'household_budget_sort_v1';
+function sortDirOf(v) { return v === 'asc' ? 'asc' : 'desc'; }
+function loadSortDir() {
+  try { return sortDirOf(lsGet(SORT_STORE)); } catch (e) { return 'desc'; }
+}
+function saveSortDir(dir) {
+  var d = sortDirOf(dir);
+  lsSet(SORT_STORE, d);
+  return d;
+}
+/* 날짜 → 같은 날짜 안에서는 ts. asc 는 desc 를 정확히 뒤집은 순서라서
+ * 어느 방향에서든 같은 날짜의 순서가 서로 거울처럼 일관된다. */
+function compareTxByDate(a, b, dir) {
+  var sign = dir === 'asc' ? 1 : -1;
+  if (a.date !== b.date) return (a.date < b.date ? -1 : 1) * sign;
+  if (int(a.ts) !== int(b.ts)) return (int(a.ts) - int(b.ts)) * sign;
+  if (a.id !== b.id) return (String(a.id) < String(b.id) ? -1 : 1) * sign;
+  return 0;
+}
+function sortedTx(list, dir) {
+  var d = sortDirOf(dir == null ? (ui && ui.sortDir) : dir);
+  return (list || []).slice().sort(function (a, b) { return compareTxByDate(a, b, d); });
+}
 
 function normalize(raw) {
   var src = (raw && typeof raw === 'object') ? raw : {};
@@ -2893,7 +2937,7 @@ function viewSummary() {
 /* ---------- 거래 ---------- */
 function filteredTx() {
   var q = String(ui.q || '').trim().toLowerCase();
-  return state.tx.filter(function (t) {
+  var out = state.tx.filter(function (t) {
     if (monthOf(t.date) !== ui.month) return false;
     if (ui.filterType !== 'all' && t.type !== ui.filterType) return false;
     if (ui.filterCat && t.cat !== ui.filterCat) return false;
@@ -2904,6 +2948,17 @@ function filteredTx() {
     }
     return true;
   });
+  return sortedTx(out, ui.sortDir);
+}
+/* 날짜 정렬 버튼 — 누를 때마다 최신순 ↓ / 오래된순 ↑ 를 바꿔다 */
+function sortButton() {
+  var asc = ui.sortDir === 'asc';
+  var label = asc ? '오래된순' : '최신순';
+  var next = asc ? '최신순' : '오래된순';
+  return '<button type="button" class="sortbtn' + (asc ? ' asc' : '') + '" data-act="toggleSort" ' +
+    'data-sort="' + (asc ? 'asc' : 'desc') + '" aria-label="날짜 정렬: ' + label + ' (누르면 ' + next + ')" ' +
+    'title="날짜 정렬 — 누르면 ' + next + '">' +
+    '<span class="sortico" aria-hidden="true">' + (asc ? '↑' : '↓') + '</span>' + label + '</button>';
 }
 function txPanel(compact) {
   var list = filteredTx();
@@ -2932,6 +2987,7 @@ function txPanel(compact) {
     pays.map(function (p) {
       return '<option value="' + esc(p) + '"' + (ui.filterPay === p ? ' selected' : '') + '>' + esc(p) + '</option>';
     }).join('') + '</select>' +
+    sortButton() +
     (ui.q || ui.filterCat || ui.filterPay || ui.filterType !== 'all'
       ? '<button type="button" class="linkbtn" data-act="clearFilter">초기화</button>' : '') +
     '</div>';
@@ -3857,6 +3913,7 @@ var actions = {
   setFilterType: function (d) { ui.filterType = d.type || 'all'; render(); },
   setFilterCat: function (d, node) { ui.filterCat = node.value; render(); },
   setFilterPay: function (d, node) { ui.filterPay = node.value; render(); },
+  toggleSort: function () { ui.sortDir = saveSortDir(ui.sortDir === 'asc' ? 'desc' : 'asc'); render(); },
   clearFilter: function () { ui.filterType = 'all'; ui.filterCat = ''; ui.filterPay = ''; ui.q = ''; render(); },
   exportXlsx: function () { exportXlsx(); },
   exportCsv: function () { exportCsv(); },
@@ -4115,6 +4172,7 @@ function boot() {
   state = loadState();
   if (!isMonthKey(ui.month)) ui.month = thisMonth();
   ui.month = clampMonth(ui.month);
+  ui.sortDir = loadSortDir();
   applyRecurring();
   render();
   bootSync();
@@ -4145,6 +4203,8 @@ window.__budgetApp = {
   backupObject: backupObject, importObject: importObject,
   seedState: seedState, emptyState: emptyState, normalize: normalize,
   setMonth: setMonth, actions: actions,
+  sortedTx: sortedTx, compareTxByDate: compareTxByDate, loadSortDir: loadSortDir, saveSortDir: saveSortDir,
+  filteredTx: filteredTx,
   sync: sync, syncStatusText: syncStatusText, syncPull: syncPull, syncPushAll: syncPushAll,
   syncPushTx: syncPushTx, syncDisconnect: syncDisconnect, setSyncRoom: setSyncRoom,
   syncEncodeRoom: syncEncodeRoom, syncDecodeRoom: syncDecodeRoom, syncInviteLink: syncInviteLink,
