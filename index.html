@@ -495,6 +495,9 @@ body.sheet-open { overflow: hidden; }
 .checkrow span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .checkrow b { font-size: 13.5px; font-weight: 700; }
 .checkrow em { font-style: normal; font-size: 11.5px; color: var(--ink3); }
+/* 매달 고정 아래에 붙는 '앞으로의 달도 함께 수정' — 같은 묶음의 하위 선택 */
+.checkrow.sub { margin: 4px 0 4px 20px; padding: 9px 11px; background: #f4f7fd; border-style: dashed; }
+.checkrow[hidden] { display: none; }
 .fxnote {
   margin: 12px 0 4px; padding: 9px 11px; border-radius: 10px;
   background: #fff8e8; color: #8a5a00; font-size: 11.5px; line-height: 1.5;
@@ -1729,6 +1732,51 @@ function applyRecurring(opts) {
     if (!opts.quiet) made.forEach(function (t) { syncPushTx(t); });
   }
   return made;
+}
+
+/* ---------- 앞으로의 달도 함께 수정 ----------
+ * 원본(매달 고정) 기록을 고칠 때, 그 원본에서 자동 만들어진 기록 중
+ * "아직 지나지 않은 달"(이번 달부터)만 같은 값으로 맞춘다.
+ * 이미 쓴 지난 달의 기록은 그대로 두고, 원본보다 앞선 달도 건드리지 않는다.
+ * 날짜의 '일'은 원본의 새 날짜를 따르되, 그 달에 없는 날이면 말일로 맞춘다. */
+function futureRecurTargets(originId, fromMonth) {
+  var from = isMonthKey(fromMonth) ? fromMonth : '';
+  if (!from) {
+    state.tx.forEach(function (t) { if (t.id === originId) from = monthOf(t.date); });
+  }
+  if (!from) return [];
+  var now = thisMonth();
+  return state.tx.filter(function (t) {
+    if (t.recurOrigin !== originId) return false;
+    var m = monthOf(t.date);
+    if (!isMonthKey(m) || m <= from) return false;
+    return m >= now;
+  });
+}
+/* patch: 기록 시트에서 저장한 값(type · amount · cat · desc · memo · pay · date)
+ * fromMonth: 고치기 전 원본의 달 — 이 달 다음부터가 '앞으로의 달'이다 */
+function applyFutureRecurring(originId, patch, fromMonth) {
+  var list = futureRecurTargets(originId, fromMonth);
+  if (!list.length) return [];
+  patch = patch || {};
+  var day = int(String(patch.date || '').slice(8, 10));
+  var type = patch.type === 'income' ? 'income' : 'expense';
+  var amount = Math.abs(int(patch.amount));
+  list.forEach(function (t) {
+    var m = monthOf(t.date);
+    t.type = type;
+    if (amount) t.amount = amount;
+    if (patch.cat) t.cat = String(patch.cat);
+    if (patch.desc != null) t.desc = String(patch.desc).slice(0, 60);
+    if (patch.memo != null) t.memo = String(patch.memo).slice(0, 80);
+    if (patch.pay != null) t.pay = type === 'expense' ? String(patch.pay).slice(0, 20) : '';
+    if (day) t.date = m + '-' + ('0' + Math.min(day, daysInYm(m))).slice(-2);
+    t.ts = Date.now();
+  });
+  sortTx();
+  saveState();
+  if (typeof syncPushTx === 'function') list.forEach(function (t) { syncPushTx(t); });
+  return list;
 }
 
 /* ---------- 대출 조작 ---------- */
@@ -3098,7 +3146,12 @@ function txSheet() {
     (f.recurOrigin
       ? '<p class="fxnote">「매달 고정」으로 자동 만들어진 기록이에요. 여기서 금액을 고쳐도 다음 달은 원본 기록을 따라가요.</p>'
       : '<label class="checkrow"><input type="checkbox" name="fixed"' + (f.fixed ? ' checked' : '') + '>' +
-      '<span><b>매달 고정</b><em>다음 달부터 같은 날 자동으로 기록해요</em></span></label>') +
+      '<span><b>매달 고정</b><em>다음 달부터 같은 날 자동으로 기록해요</em></span></label>' +
+      /* 원본(매달 고정)을 고칠 때만 — 이번 달·앞으로의 달에 이미 만들어진 기록도 같이 바꿀지 고른다 */
+      (f.id && f.fixed
+        ? '<label class="checkrow sub" data-recurforward><input type="checkbox" name="recurForward">' +
+        '<span><b>앞으로의 달도 함께 수정</b><em>체크하면 다음 달 이후로 이미 만들어진 기록도 같이 바뀌어요</em></span></label>'
+        : '')) +
     '<label class="field"><span class="lbl">설명</span>' +
     '<input name="desc" value="' + esc(f.desc || '') + '" placeholder="' + (type === 'income' ? '예: 급여' : '예: 마트 장보기') + '" autocomplete="off"></label>' +
     (type === 'expense' ? '<div class="field"><span class="lbl">결제수단</span><div class="chiprow paychips">' +
@@ -3437,6 +3490,14 @@ function movePayDraftRow(i, dir) {
   if (btn && !btn.disabled) { try { btn.focus(); } catch (e) { } }
   return true;
 }
+/* '매달 고정' 체크에 따라 '앞으로의 달도 함께 수정' 줄을 보이거나 숨긴다 */
+function toggleRecurForward(node) {
+  var row = node && node.closest ? node.closest('form').querySelector('[data-recurforward]') : null;
+  if (!row) return;
+  var on = !!node.checked;
+  row.hidden = !on;
+  if (!on) row.querySelector('[name="recurForward"]').checked = false;
+}
 function formValues(form) {
   var out = {};
   if (!form) return out;
@@ -3456,6 +3517,7 @@ function submitTx(form) {
   var amount = int(v.amount);
   if (!amount) { toast('금액을 넣어 주세요'); return; }
   var editId = ui.form.id || '';
+  var forward = 0;
   var data = {
     date: v.date || todayKey(),
     type: ui.form.type === 'income' ? 'income' : 'expense',
@@ -3466,7 +3528,14 @@ function submitTx(form) {
     pay: ui.form.pay || '',
     fixed: !!v.fixed
   };
-  if (editId) updateTx(editId, data);
+  if (editId) {
+    var before = null;
+    state.tx.forEach(function (x) { if (x.id === editId) before = x; });
+    var fromMonth = before ? monthOf(before.date) : '';
+    updateTx(editId, data);
+    /* '앞으로의 달도 함께 수정' — 매달 고정을 켜 둔 채로 저장할 때만 이번 달·앞으로의 생성분을 맞춘다 */
+    if (v.recurForward && data.fixed) forward = applyFutureRecurring(editId, data, fromMonth).length;
+  }
   else {
     var t = addTx(data);
     if (t) { ui.month = monthOf(t.date); }
@@ -3475,7 +3544,7 @@ function submitTx(form) {
   if (data.fixed) applyRecurring();
   closeSheet();
   render();
-  toast(editId ? '고쳤어요' : '기록했어요');
+  toast(editId ? (forward ? '고쳤어요 · 앞으로 ' + forward + '개 달도 함께 바꿨어요' : '고쳤어요') : '기록했어요');
 }
 function submitBudget(form) {
   var d = ui.draft;
@@ -3896,6 +3965,8 @@ document.addEventListener('change', function (e) {
   if (act === 'setFilterCat' || act === 'setFilterPay' || act === 'setCatPeriod') {
     actions[act](node.dataset || {}, node);
   }
+  /* '매달 고정'을 끄면 '앞으로의 달도 함께 수정' 줄은 숨기고 체크도 푼다 */
+  if (node.name === 'fixed') toggleRecurForward(node);
 });
 
 document.addEventListener('input', function (e) {
@@ -4065,6 +4136,7 @@ window.__budgetApp = {
   addLoan: addLoan, updateLoan: updateLoan, delLoan: delLoan, repayLoan: repayLoan,
   rolloverTable: rolloverTable, incomeTable: incomeTable, savingsTable: savingsTable, savingsOf: savingsOf,
   applyRecurring: applyRecurring, recurIdFor: recurIdFor, fixedOrigins: fixedOrigins, daysInYm: daysInYm,
+  applyFutureRecurring: applyFutureRecurring, futureRecurTargets: futureRecurTargets,
   periodStatsOf: periodStatsOf, periodStartOf: periodStartOf, periodLabel: periodLabel, periodKey: periodKey,
   expenseSumsByMonth: expenseSumsByMonth,
   loanSummary: loanSummary, monthTotals: monthTotals, loanMonthly: loanMonthly,
