@@ -1685,9 +1685,20 @@ function recurSkipHas(id) {
 function fixedOrigins() {
   return state.tx.filter(function (t) { return t.fixed && !t.recurOrigin; });
 }
+/* 오늘보다 앞으로 미리 만들어 둘 수 있는 달 수 — 끝없이 불어나지 않게 여기서 멈춘다 */
+var RECUR_FUTURE_MONTHS = 24;
 function applyRecurring(opts) {
   opts = opts || {};
-  var upto = monthOf(todayKey());
+  /* 원래는 '이번 달'까지만 만들었다. 그래서 다음 달(미래)로 넘겨 보면 자동 기록이 비어 있었다.
+   * 이제는 화면에서 보고 있는 달(ui.month)까지 미리 만든다 — 오늘 이전 달을 보는 중이면 늘 오늘까지.
+   * 미래는 오늘로부터 RECUR_FUTURE_MONTHS 달까지만 (그 뒤 달은 그 달이 가까워지면 채워진다). */
+  var base = monthOf(todayKey());
+  var view = isMonthKey(opts.upto) ? opts.upto : (ui && isMonthKey(ui.month) ? ui.month : '');
+  var upto = base;
+  if (view && view > base) {
+    var limit = addMonths(base, RECUR_FUTURE_MONTHS);
+    upto = view > limit ? limit : view;
+  }
   var made = [];
   fixedOrigins().forEach(function (o) {
     var day = int(String(o.date).slice(8, 10)) || 1;
@@ -2615,10 +2626,15 @@ function signed(n) {
 function moneyClass(n) { return num(n) < 0 ? 'neg' : num(n) > 0 ? 'pos' : ''; }
 
 /* ---------- 월 이동 ---------- */
+/* 달을 옮기면 그 달까지의 '매달 고정' 기록도 그 자리에서 채운다 (미래 달을 넘겨 볼 때 비어 있지 않게) */
+function gotoMonth(m) {
+  ui.month = clampMonth(isMonthKey(m) ? m : thisMonth());
+  applyRecurring();
+  render();
+}
 function setMonth(m) {
   if (!isMonthKey(m)) return;
-  ui.month = m;
-  render();
+  gotoMonth(m);
 }
 function clampMonth(m) {
   if (m < '1990-01') return '1990-01';
@@ -3549,9 +3565,9 @@ function submitRepay(form) {
 /* ---------- 동작 ---------- */
 var actions = {
   setTab: function (d) { ui.tab = d.tab || 'summary'; ui.q = ''; render(); window.scrollTo(0, 0); },
-  prevMonth: function () { ui.month = clampMonth(addMonths(ui.month, -1)); render(); },
-  nextMonth: function () { ui.month = clampMonth(addMonths(ui.month, 1)); render(); },
-  goToday: function () { ui.month = thisMonth(); render(); },
+  prevMonth: function () { gotoMonth(addMonths(ui.month, -1)); },
+  nextMonth: function () { gotoMonth(addMonths(ui.month, 1)); },
+  goToday: function () { gotoMonth(thisMonth()); },
   openTx: function () {
     openSheet('tx', { type: 'expense', date: defaultEntryDate(), cat: (catsOf('expense')[0] || {}).id, pay: '' });
   },
