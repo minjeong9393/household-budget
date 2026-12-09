@@ -639,17 +639,30 @@ body.sheet-open { overflow: hidden; }
   .txcards { display: none; }
   .txtablewrap { display: block; }
   .txtable { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
-  .txtable th:nth-child(1), .txtable td:nth-child(1) { width: 52px; }
-  .txtable th:nth-child(2), .txtable td:nth-child(2) { width: 52px; }
-  .txtable th:nth-child(3), .txtable td:nth-child(3) { width: 104px; }
-  .txtable th:nth-child(5), .txtable td:nth-child(5) { width: 88px; }
-  .txtable td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 열 폭: 날짜(연도 포함)·구분·카테고리는 글자가 잘리지 않게, 금액은 큰 금액도 한 줄로,
+     설명 · 결제수단은 남는 폭을 쓰고 넘치면 …로 줄인다 */
+  .txtable th:nth-child(1), .txtable td:nth-child(1) { width: 96px; }
+  .txtable th:nth-child(2), .txtable td:nth-child(2) { width: 94px; }
+  .txtable th:nth-child(3), .txtable td:nth-child(3) { width: 136px; }
+  .txtable th:nth-child(5), .txtable td:nth-child(5) { width: 134px; }
+  .txtable td { white-space: nowrap; }
+  .txtable td.desc { overflow: hidden; text-overflow: ellipsis; }
   .txtable th {
     position: sticky; top: 0; background: #fbfcfe; z-index: 1;
     font-size: 11px; color: var(--ink3); font-weight: 700; text-align: left;
     padding: 8px 8px; border-bottom: 1px solid var(--line2); white-space: nowrap;
   }
   .txtable td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  /* 요약 화면의 거래 표는 폭이 좁아 글자를 살짝 줄이고 칸 여백을 줄인다 —
+     그래도 다섯 열(날짜·구분·카테고리·설명·금액)이 다 들어간다 */
+  .txpanel.compact .txtable { font-size: 12px; }
+  .txpanel.compact .txtable th:nth-child(1), .txpanel.compact .txtable td:nth-child(1) { width: 76px; font-size: 11.5px; }
+  .txpanel.compact .txtable th:nth-child(2), .txpanel.compact .txtable td:nth-child(2) { width: 66px; }
+  .txpanel.compact .txtable th:nth-child(3), .txpanel.compact .txtable td:nth-child(3) { width: 104px; font-size: 11.5px; }
+  .txpanel.compact .txtable th:nth-child(5), .txpanel.compact .txtable td:nth-child(5) { width: 100px; }
+  .txpanel.compact .txtable td, .txpanel.compact .txtable th { padding-left: 6px; padding-right: 6px; }
+  .txpanel.compact .txtable .tag { font-size: 10px; padding: 2px 5px; }
+  .txpanel.compact .txtable .memo { font-size: 10.5px; }
   .txtable tbody tr:hover { background: #f8faff; cursor: pointer; }
   .txtable .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 
@@ -687,6 +700,12 @@ body.sheet-open { overflow: hidden; }
 @media (min-width: 906px) and (max-width: 1099px) {
   .dash { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
   .prow .pnum { font-size: 11px; }
+}
+
+/* 창이 좁아 요약의 거래 표가 들어갈 자리가 없을 때는 모바일과 같은 카드 목록으로 보여 준다 */
+@media (min-width: 900px) and (max-width: 1150px) {
+  .txpanel.compact .txtablewrap { display: none; }
+  .txpanel.compact .txcards { display: block; }
 }
 
 /* ---------- PC: 기간 할당 열 (7번째) ---------- */
@@ -1229,6 +1248,12 @@ function dateLabel(d) {
   return parseInt(s.slice(5, 7), 10) + '월 ' + parseInt(s.slice(8, 10), 10) + '일' + (dow ? ' (' + dow + ')' : '');
 }
 function dayLabel(d) { return String(d || '').slice(5, 10).replace('-', '.'); }
+/* 연도까지 붙인 날짜 (PC 표용) — 12.30 같은 월·일 앞에 연도를 붙인다 */
+function fullDayLabel(d) {
+  var s = String(d || '');
+  if (s.length < 10) return s;
+  return s.slice(0, 4) + '.' + s.slice(5, 7) + '.' + s.slice(8, 10);
+}
 function monthsRange(from, to) {
   var out = [];
   if (!isMonthKey(from) || !isMonthKey(to)) return out;
@@ -4150,7 +4175,7 @@ function txBodyHtml(list) {
       if (t.type === 'expense' && t.pay) sub.push(t.pay);
       if (t.memo) sub.push(t.memo);
       return '<tr data-act="openTxEdit" data-id="' + t.id + '">' +
-        '<td class="nowrap">' + esc(dayLabel(t.date)) + '</td>' +
+        '<td class="nowrap">' + esc(fullDayLabel(t.date)) + '</td>' +
         '<td><span class="tag ' + (t.type === 'income' ? 'in' : 'out') + '">' + (t.type === 'income' ? '수입' : '지출') + '</span>' +
         (t.fixed || t.recurOrigin ? ' <span class="tag fx">고정</span>' : '') + '</td>' +
         '<td class="nowrap"><i class="dot" style="background:' + catColor(t.cat) + '"></i>' + esc(catName(t.cat)) + '</td>' +
