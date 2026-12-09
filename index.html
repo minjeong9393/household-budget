@@ -261,6 +261,16 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .txfilters select[data-act="setFilterCat"] { min-width: 76px; }
 .txfilters .sortbtn { flex: none; margin-left: auto; }
 .txfilters .linkbtn { flex: none; }
+.txfilterbar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 6px 12px; padding: 10px 13px; margin: 2px 0 10px;
+  border-radius: 12px; background: var(--accent-soft); border: 1px solid #d9e4ff;
+  font-size: 13px; color: var(--ink2);
+}
+.txfilterbar .tf-left { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; color: var(--ink); }
+.txfilterbar .tf-right { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 10px; font-variant-numeric: tabular-nums; }
+.txfilterbar .tf-right b { font-size: 14.5px; font-weight: 800; color: var(--ink); }
+.txfilterbar .tf-right b.pos { color: var(--income); }
 /* 날짜 정렬 — 결제수단 선택 옆의 작은 알약. 누르면 최신순 ↓ ↔ 오래된순 ↑ */
 .sortbtn {
   display: inline-flex; align-items: center; gap: 3px; height: 34px; padding: 0 10px;
@@ -664,6 +674,8 @@ body.sheet-open { overflow: hidden; }
   .txpanel.compact .txtable .tag { font-size: 10px; padding: 2px 5px; }
   .txpanel.compact .txtable .memo { font-size: 10.5px; }
   .txtable tbody tr:hover { background: #f8faff; cursor: pointer; }
+  .txtable tfoot td { padding: 10px 8px; border-top: 1.5px solid var(--line); background: #fafbfe; font-weight: 700; color: var(--ink2); font-size: 12.5px; }
+  .txtable tfoot td.num { color: var(--ink); font-weight: 800; }
   .txtable .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 
   .txtable td .memo { font-style: normal; color: var(--ink3); font-size: 11.5px; }
@@ -4142,11 +4154,32 @@ function refreshTxBodies() {
     m.textContent = list.length + '건 · 지출 ' + fmt(sumOf(list, 'expense')) + ' · 수입 ' + fmt(sumOf(list, 'income'));
   });
 }
+function txFilterSummaryHtml(list) {
+  var hasFilter = !!(ui.q || ui.filterCat || ui.filterPay || ui.filterType !== 'all');
+  if (!hasFilter || !list.length) return '';
+  var exp = sumOf(list, 'expense');
+  var inc = sumOf(list, 'income');
+  var cat = ui.filterCat ? catById(ui.filterCat) : null;
+  var left = cat
+    ? '<span class="tf-left"><i class="dot" style="background:' + catColor(cat.id) + '"></i>' + esc(cat.name) + ' · ' + list.length + '건</span>'
+    : '<span class="tf-left">조회 결과 · ' + list.length + '건</span>';
+  var parts = [];
+  if (cat && cat.kind === 'income' && !exp) {
+    parts.push('<span>수입 총액 <b class="pos">+' + fmt(inc) + '원</b></span>');
+  } else {
+    if (ui.filterType !== 'income') parts.push('<span>지출 총액 <b>' + fmt(exp) + '원</b></span>');
+    if (inc > 0 || ui.filterType === 'income') parts.push('<span>수입 총액 <b class="pos">+' + fmt(inc) + '원</b></span>');
+  }
+  return '<div class="txfilterbar" data-txfilterbar>' + left + '<span class="tf-right">' + parts.join('') + '</span></div>';
+}
 function txBodyHtml(list) {
   if (!list.length) {
     return '<div class="txempty"><p>' + (state.tx.length ? '조건에 맞는 기록이 없어요.' : '이번 달 기록이 아직 없어요.') + '</p>' +
       '<button type="button" class="btn primary sm" data-act="openTx">' + icon('plus', 16) + '첫 기록 추가</button></div>';
   }
+  var summaryBar = txFilterSummaryHtml(list);
+  var exp = sumOf(list, 'expense');
+  var inc = sumOf(list, 'income');
   var groups = [], byDate = {};
   list.forEach(function (t) {
     if (!byDate[t.date]) { byDate[t.date] = []; groups.push(t.date); }
@@ -4181,8 +4214,11 @@ function txBodyHtml(list) {
         '<td class="nowrap"><i class="dot" style="background:' + catColor(t.cat) + '"></i>' + esc(catName(t.cat)) + '</td>' +
         '<td class="desc">' + esc(t.desc || '') + (sub.length ? ' <em class="memo">' + esc(sub.join(' · ')) + '</em>' : '') + '</td>' +
         '<td class="num ' + (t.type === 'income' ? 'pos' : '') + '">' + (t.type === 'income' ? '+' : '−') + fmt(t.amount) + '</td></tr>';
-    }).join('') + '</tbody></table></div>';
-  return cards + table;
+    }).join('') + '</tbody><tfoot><tr><td colspan="4">합계 (' + list.length + '건)</td>' +
+    '<td class="num' + (inc > 0 && exp === 0 ? ' pos' : '') + '">' +
+    (inc > 0 && exp > 0 ? '<span class="pos">+' + fmt(inc) + '</span> · −' + fmt(exp) : (inc > 0 ? '+' + fmt(inc) : '−' + fmt(exp))) +
+    '</td></tr></tfoot></table></div>';
+  return summaryBar + cards + table;
 }
 
 window.addEventListener('focus', function () {
