@@ -649,14 +649,17 @@ body.sheet-open { overflow: hidden; }
   .txcards { display: none; }
   .txtablewrap { display: block; }
   .txtable { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
-  /* 열 폭: 날짜(연도 포함)·구분·카테고리는 글자가 잘리지 않게, 금액은 큰 금액도 한 줄로,
-     설명 · 결제수단은 남는 폭을 쓰고 넘치면 …로 줄인다 */
-  .txtable th:nth-child(1), .txtable td:nth-child(1) { width: 96px; }
-  .txtable th:nth-child(2), .txtable td:nth-child(2) { width: 94px; }
-  .txtable th:nth-child(3), .txtable td:nth-child(3) { width: 136px; }
+  /* 열 순서·폭: 날짜 | 금액 | 설명 | 결제수단 | 카테고리 (구글 시트와 같은 순서).
+     날짜(연도 포함)·결제수단·카테고리는 글자가 잘리지 않게 최소 폭을 주고,
+     설명은 남는 폭을 쓰고 넘치면 …로 줄인다. 금액은 큰 금액도 한 줄로 들어간다 */
+  .txtable th:nth-child(1), .txtable td:nth-child(1) { width: 104px; }
+  .txtable th:nth-child(2), .txtable td:nth-child(2) { width: 118px; }
+  .txtable th:nth-child(4), .txtable td:nth-child(4) { width: 120px; }
   .txtable th:nth-child(5), .txtable td:nth-child(5) { width: 134px; }
   .txtable td { white-space: nowrap; }
   .txtable td.desc { overflow: hidden; text-overflow: ellipsis; }
+  .txtable td.paycell, .txtable td.catcell { overflow: hidden; text-overflow: ellipsis; }
+  .txtable td.paycell .nodash { color: var(--ink3); }
   .txtable th {
     position: sticky; top: 0; background: #fbfcfe; z-index: 1;
     font-size: 11px; color: var(--ink3); font-weight: 700; text-align: left;
@@ -664,18 +667,30 @@ body.sheet-open { overflow: hidden; }
   }
   .txtable td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   /* 요약 화면의 거래 표는 폭이 좁아 글자를 살짝 줄이고 칸 여백을 줄인다 —
-     그래도 다섯 열(날짜·구분·카테고리·설명·금액)이 다 들어간다 */
+     그래도 다섯 열(날짜·금액·설명·결제수단·카테고리)이 다 들어간다 */
   .txpanel.compact .txtable { font-size: 12px; }
-  .txpanel.compact .txtable th:nth-child(1), .txpanel.compact .txtable td:nth-child(1) { width: 76px; font-size: 11.5px; }
-  .txpanel.compact .txtable th:nth-child(2), .txpanel.compact .txtable td:nth-child(2) { width: 66px; }
-  .txpanel.compact .txtable th:nth-child(3), .txpanel.compact .txtable td:nth-child(3) { width: 92px; font-size: 11.5px; }
-  .txpanel.compact .txtable th:nth-child(5), .txpanel.compact .txtable td:nth-child(5) { width: 92px; }
+  .txpanel.compact .txtable th:nth-child(1), .txpanel.compact .txtable td:nth-child(1) { width: 74px; font-size: 11.5px; }
+  .txpanel.compact .txtable th:nth-child(2), .txpanel.compact .txtable td:nth-child(2) { width: 96px; }
+  .txpanel.compact .txtable th:nth-child(4), .txpanel.compact .txtable td:nth-child(4) { width: 64px; }
+  .txpanel.compact .txtable th:nth-child(5), .txpanel.compact .txtable td:nth-child(5) { width: 84px; font-size: 11.5px; }
+  .txpanel.compact .txtable tfoot td { font-size: 12px; padding-left: 6px; padding-right: 6px; }
   .txpanel.compact .txtable td, .txpanel.compact .txtable th { padding-left: 6px; padding-right: 6px; }
   .txpanel.compact .txtable .tag { font-size: 10px; padding: 2px 5px; }
   .txpanel.compact .txtable .memo { font-size: 10.5px; }
+  .txpanel.compact .txtable .tf-n { display: none; }
   .txtable tbody tr:hover { background: #f8faff; cursor: pointer; }
   .txtable tfoot td { padding: 10px 8px; border-top: 1.5px solid var(--line); background: #fafbfe; font-weight: 700; color: var(--ink2); font-size: 12.5px; }
   .txtable tfoot td.num { color: var(--ink); font-weight: 800; }
+  .txtable tfoot .tf-label { white-space: nowrap; }
+  /* 합계 줄이 지출·수입 두 줄일 때는 숫자 사이에 구분선을 넣지 않는다 */
+  .txtable tfoot tr + tr td { border-top: 0; }
+  .txtable tfoot .tf-n { font-style: normal; font-weight: 600; color: var(--ink3); font-size: 11.5px; }
+  /* 표 안의 '고정' 배지 — 구글 시트의 [고정] 처럼 설명 앞에 작은 회색표으로 */
+  .txtable .fxbadge {
+    display: inline-block; vertical-align: 1px; margin-right: 5px;
+    font-size: 10px; font-weight: 700; font-style: normal; line-height: 1.45;
+    color: #6b7280; background: #eef1f6; border-radius: 5px; padding: 0 5px;
+  }
   .txtable .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 
   .txtable td .memo { font-style: normal; color: var(--ink3); font-size: 11.5px; }
@@ -4172,6 +4187,19 @@ function txFilterSummaryHtml(list) {
   }
   return '<div class="txfilterbar" data-txfilterbar>' + left + '<span class="tf-right">' + parts.join('') + '</span></div>';
 }
+/* 표 꼬리말 — 합계 금액은 '금액' 열에 오른쪽 정렬로 놓는다(구글 시트와 같은 자리).
+   지출·수입을 한 칸에 몰아 쓰면 좁은 표에서 금액이 잘리므로 줄을 나눠 한도씩 보여 준다 */
+function txFootHtml(list, inc, exp) {
+  var nums = [];
+  if (exp > 0) nums.push({ cls: '', txt: '−' + fmt(exp) });
+  if (inc > 0) nums.push({ cls: ' pos', txt: '+' + fmt(inc) });
+  if (!nums.length) nums.push({ cls: '', txt: '0' });
+  return '<tfoot>' + nums.map(function (n, i) {
+    return '<tr>' + (i === 0
+      ? '<td class="tf-label" rowspan="' + nums.length + '">합계 <em class="tf-n">(' + list.length + '건)</em></td>'
+      : '') + '<td class="num' + n.cls + '">' + n.txt + '</td><td colspan="3"></td></tr>';
+  }).join('') + '</tfoot>';
+}
 function txBodyHtml(list) {
   if (!list.length) {
     return '<div class="txempty"><p>' + (state.tx.length ? '조건에 맞는 기록이 없어요.' : '이번 달 기록이 아직 없어요.') + '</p>' +
@@ -4201,23 +4229,21 @@ function txBodyHtml(list) {
           (t.type === 'income' ? '+' : '−') + fmt(t.amount) + '</span></button>';
       }).join('') + '</div>';
   }).join('') + '</div>';
-  var table = '<div class="txtablewrap"><table class="txtable"><thead><tr><th>날짜</th><th>구분</th><th>카테고리</th>' +
-    '<th>설명 · 결제수단</th><th class="num">금액</th></tr></thead><tbody>' +
+  /* 열 순서는 구글 시트와 같다 — 날짜 | 금액 | 설명 | 결제수단 | 카테고리.
+     지출·수입은 금액의 부호와 색으로 구분하므로 따로 '구분' 열을 두지 않고,
+     '고정' 거래는 설명 앞에 작은 배지로 표시한다. */
+  var table = '<div class="txtablewrap"><table class="txtable"><thead><tr>' +
+    '<th class="nowrap">날짜</th><th class="num">금액</th><th>설명</th>' +
+    '<th>결제수단</th><th>카테고리</th></tr></thead><tbody>' +
     list.map(function (t) {
-      var sub = [];
-      if (t.type === 'expense' && t.pay) sub.push(t.pay);
-      if (t.memo) sub.push(t.memo);
       return '<tr data-act="openTxEdit" data-id="' + t.id + '">' +
         '<td class="nowrap">' + esc(fullDayLabel(t.date)) + '</td>' +
-        '<td><span class="tag ' + (t.type === 'income' ? 'in' : 'out') + '">' + (t.type === 'income' ? '수입' : '지출') + '</span>' +
-        (t.fixed || t.recurOrigin ? ' <span class="tag fx">고정</span>' : '') + '</td>' +
-        '<td class="nowrap"><i class="dot" style="background:' + catColor(t.cat) + '"></i>' + esc(catName(t.cat)) + '</td>' +
-        '<td class="desc">' + esc(t.desc || '') + (sub.length ? ' <em class="memo">' + esc(sub.join(' · ')) + '</em>' : '') + '</td>' +
-        '<td class="num ' + (t.type === 'income' ? 'pos' : '') + '">' + (t.type === 'income' ? '+' : '−') + fmt(t.amount) + '</td></tr>';
-    }).join('') + '</tbody><tfoot><tr><td colspan="4">합계 (' + list.length + '건)</td>' +
-    '<td class="num' + (inc > 0 && exp === 0 ? ' pos' : '') + '">' +
-    (inc > 0 && exp > 0 ? '<span class="pos">+' + fmt(inc) + '</span> · −' + fmt(exp) : (inc > 0 ? '+' + fmt(inc) : '−' + fmt(exp))) +
-    '</td></tr></tfoot></table></div>';
+        '<td class="num ' + (t.type === 'income' ? 'pos' : '') + '">' + (t.type === 'income' ? '+' : '−') + fmt(t.amount) + '</td>' +
+        '<td class="desc">' + (t.fixed || t.recurOrigin ? '<i class="fxbadge">고정</i>' : '') + esc(t.desc || '') +
+        (t.memo ? ' <em class="memo">' + esc(t.memo) + '</em>' : '') + '</td>' +
+        '<td class="paycell">' + (t.type === 'expense' && t.pay ? esc(t.pay) : '<span class="nodash">-</span>') + '</td>' +
+        '<td class="catcell"><i class="dot" style="background:' + catColor(t.cat) + '"></i>' + esc(catName(t.cat)) + '</td></tr>';
+    }).join('') + '</tbody>' + txFootHtml(list, inc, exp) + '</table></div>';
   return summaryBar + cards + table;
 }
 
