@@ -245,9 +245,10 @@ sh test/run.sh                                        # jsdom + 배포본 + open
 python3 test/visual.py                                # Playwright 화면 검증 + 스크린샷
 ```
 
-> 2026-12-09(v18) 이후 화면·계산 변경은 `src/` 대신 **`site/index.html` 을 직접 고쳐** 배포했습니다
-> (v19 연간 예산 줄, v20 적용 시작월). `deploy/build_deploy.py` 로 `site/` 를 다시 만들면 그 뒤 변경이
-> 사라지니, 다시 빌드할 때는 `src/` 를 먼저 최신 `site/index.html` 과 맞춰 주세요.
+> 2026-12-09(v18) 이후 v19~v22 는 `src/` 대신 **`site/index.html` 을 직접 고쳐** 배포했지만,
+> v23 에서 `src/`(core·ui·styles)를 배포본과 **다시 맞춰 두었습니다** — `python3 deploy/build_deploy.py`
+> 결과가 `site/index.html` 과 바이트까지 같고, `python3 build.py` 는 `index.html`(샘플 기록)을 만듭니다.
+> 앞으로는 `src/` 를 고쳐 두 파일을 다시 만드는 쪽이 안전합니다.
 > 이 환경에는 `node` 가 PATH 에 없어 playwright 내장 node 를 씁니다
 > (`NODE=/workspace/.local/lib/python3.12/site-packages/playwright/driver/node sh test/run.sh`).
 > Chromium 이 `libatk` 를 찾지 못하면 `test/browser-libs/` 를 `LD_LIBRARY_PATH` 에 붙입니다(스크립트가 처리).
