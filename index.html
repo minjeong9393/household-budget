@@ -553,6 +553,14 @@ body.sheet-open { overflow: hidden; }
 }
 .sform input:focus, .sform select:focus { border-color: #b9ccff; background: #fff; }
 .sform .frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* 이월 주기 — 고를 것이 없는 읽기 전용 표시 (v23) */
+.rollcycle {
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  height: 46px; padding: 0 12px; border-radius: 12px;
+  border: 1px dashed var(--line2); background: #f6f8fc;
+}
+.rollcycle b { font-size: 13px; font-weight: 800; color: var(--ink); line-height: 1.2; }
+.rollcycle em { font-style: normal; font-size: 11px; color: var(--ink3); line-height: 1.2; }
 .amount-field input { height: 58px; font-size: 24px; font-weight: 800; text-align: right; letter-spacing: -.6px; }
 .sect { padding: 6px 0 10px; border-bottom: 1px solid var(--line); }
 .sect:last-of-type { border-bottom: 0; }
@@ -3436,14 +3444,14 @@ function budgetSheet() {
     '<input name="initialSavings" data-money inputmode="numeric" value="' + (d.settings.initialSavings ? fmt(d.settings.initialSavings) : '') + '" placeholder="0"></label>' +
     '</div>' +
     '<div class="frow">' +
-    '<label class="field"><span class="lbl">이월 계산 시작</span>' +
-    '<input type="month" name="startMonth" value="' + esc(d.settings.startMonth || '') + '"></label>' +
+    '<div class="field"><span class="lbl">이월 주기</span>' +
+    '<div class="rollcycle" data-rollcycle><b>1년 단위</b><em>매년 1월 리셋</em></div></div>' +
     '<div class="field"><span class="lbl">초과분도 이월</span>' +
     '<div class="chiprow"><button type="button" class="chip' + (d.settings.negCarry ? ' on' : '') + '" data-act="toggleNegCarry" aria-pressed="' +
     (d.settings.negCarry ? 'true' : 'false') + '">' + (d.settings.negCarry ? 'ON' : 'OFF') + '</button></div></div>' +
     '</div>' +
     '<p class="hintline">기초 누적 저축을 넣으면 누적 저축이 실제 통장 잔액과 맞아요.</p>' +
-    '<p class="hintline">이월은 <b>1년 단위</b>로 계산해요 — 1월이 되면 지난해 12월 잔액은 넘기지 않고 0원에서 새로 시작합니다.</p>' +
+    '<p class="hintline"><b>1월</b>이 되면 지난해 12월 잔액은 넘기지 않고 0원에서 새로 시작해요.</p>' +
     '</div>' +
     '<div class="sect">' +
     '<h3>지출 카테고리 <em>예산 · 이월 · 기간 할당</em></h3>' +
@@ -3760,7 +3768,9 @@ function submitBudget(form) {
   var v = formValues(form);
   d.settings.maxSpend = Math.max(0, int(v.maxSpend));
   d.settings.initialSavings = int(v.initialSavings);
-  d.settings.startMonth = isMonthKey(v.startMonth) ? v.startMonth : '';
+  /* '이월 계산 시작' 입력은 없앴다(v23) — 저장된 시작 월은 지우지 않고 그대로 둔다.
+   * 값이 있으면 그 달부터 이월을 세므로, 2026년 12월 이전 빈 달에 가짜 이월이 쌓이지 않는다. */
+  if (isMonthKey(v.startMonth)) d.settings.startMonth = v.startMonth;
   state.cats = d.cats.map(function (c) {
     if (c.kind === 'income') return { id: c.id, kind: 'income', name: c.name, plan: Math.max(0, int(c.plan)) };
     var period = periodKey(c.period);
@@ -4136,10 +4146,8 @@ function syncDraftFromForm(form) {
   });
   var maxSpend = document.querySelector('#sheetroot [name="maxSpend"]');
   var initial = document.querySelector('#sheetroot [name="initialSavings"]');
-  var start = document.querySelector('#sheetroot [name="startMonth"]');
   if (maxSpend) ui.draft.settings.maxSpend = Math.max(0, int(maxSpend.value));
   if (initial) ui.draft.settings.initialSavings = int(initial.value);
-  if (start) ui.draft.settings.startMonth = isMonthKey(start.value) ? start.value : '';
 }
 
 /* ---------- 이벤트 ---------- */
