@@ -1648,8 +1648,7 @@ function periodStatsOf(c, m, sums) {
     stat.period = ''; stat.budget = 0; stat.start = ''; stat.left = 0;
     return stat;
   }
-  /* 시작월보다 앞선 달의 지출은 이 기간 누적에 넣지 않는다 */
-  if (cs && start < cs) start = cs;
+  /* 기간 누적은 적용 시작월과 상관없이 달력 연초(1년 1월, 분기 1·4·7·10월)부터 센다 */
   stat.start = start;
   stat.active = true;
   stat.current = monthExpenseOf(sums, c.id, target);
@@ -4357,8 +4356,8 @@ function txCatAnnualStats(cat) {
   else if (pkey === 'quarter' && pbudget) { budget = pbudget * 4; basis = '분기 할당 × 4'; }
   else if (Math.max(0, int(cat.budget)) > 0) { budget = Math.max(0, int(cat.budget)) * 12; basis = '월 예산 × 12'; }
   var spend = 0;
-  /* 시작월이 올해 중간이면 그 달부터 센다 */
-  var from = cs && cs > year + '-01' ? cs : year + '-01';
+  /* 시작월이 해 중간이어도 연간 쓴돈은 그 해 1월(연초)부터 센다 */
+  var from = year + '-01';
   monthsRange(from, ui.month).forEach(function (mm) { spend += monthExpenseOf(sums, cat.id, mm); });
   return {
     year: year, budget: budget, basis: basis, spend: spend,
