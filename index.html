@@ -271,6 +271,36 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .txfilterbar .tf-right { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 10px; font-variant-numeric: tabular-nums; }
 .txfilterbar .tf-right b { font-size: 14.5px; font-weight: 800; color: var(--ink); }
 .txfilterbar .tf-right b.pos { color: var(--income); }
+/* 카테고리 필터의 예산 줄 — 예산 · [게이지] · 남은돈/초과. 좁은 화면에서도 한 줄 안에서
+   자연스럽게 접히도록 flex-wrap 을 둔다 */
+.txfilterbar .tf-budget {
+  flex: 1 1 100%; display: flex; align-items: center; flex-wrap: wrap;
+  gap: 4px 7px; margin-top: 1px; padding: 7px 10px;
+  border-radius: 10px; background: #fff; border: 1px solid #dfe8fa;
+  font-size: 12.5px; color: var(--ink2); font-variant-numeric: tabular-nums;
+}
+.txfilterbar .tf-budget .tfb-l { font-size: 11.5px; font-weight: 600; color: var(--ink3); }
+.txfilterbar .tf-budget .tfb-main { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 3px 7px; min-width: 0; }
+.txfilterbar .tf-budget .tfb-end { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; flex: none; }
+.txfilterbar .tf-budget b { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+.txfilterbar .tf-budget b.pos { color: var(--green); }
+.txfilterbar .tf-budget b.neg { color: var(--red); }
+.txfilterbar .tf-budget .tfb-carry {
+  font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent-dark);
+  background: var(--accent-soft); border-radius: 6px; padding: 1px 5px;
+}
+.txfilterbar .tf-budget .tfb-bar {
+  flex: none; width: 84px; height: 5px;
+  border-radius: 999px; background: #eef1f7; overflow: hidden;
+}
+.txfilterbar .tf-budget .tfb-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.txfilterbar .tf-budget.over { background: #fff7f8; border-color: #f7dade; }
+.txfilterbar .tf-budget.over .tfb-bar > span { background: var(--red); }
+.txfilterbar .tf-budget .tfb-note { font-style: normal; font-size: 11px; color: var(--ink3); }
+.txfilterbar .tf-budget.unset { background: #fbfcfe; border-color: var(--line); }
+.txfilterbar .tf-budget.unset .tfb-l { font-size: 12px; }
+@media (max-width: 520px) { .txfilterbar .tf-budget.unset .tfb-note { display: none; } }
+.txfilterbar .tf-budget .tfb-set { flex: none; font-size: 11.5px; }
 /* 날짜 정렬 — 결제수단 선택 옆의 작은 알약. 누르면 최신순 ↓ ↔ 오래된순 ↑ */
 .sortbtn {
   display: inline-flex; align-items: center; gap: 3px; height: 34px; padding: 0 10px;
@@ -4169,12 +4199,50 @@ function refreshTxBodies() {
     m.textContent = list.length + '건 · 지출 ' + fmt(sumOf(list, 'expense')) + ' · 수입 ' + fmt(sumOf(list, 'income'));
   });
 }
+/* 카테고리 필터에서 그 달의 예산을 함께 보여 준다 — 요약의 `카테고리별 계획 · 이월` 표와
+   같은 계산(rolloverTable)을 그대로 쓴다: 한도 = 기본예산 + 전월이월, 남은돈 = 한도 − 그 달 쓴돈.
+   쓴돈은 필터와 상관없이 그 달 그 카테고리 지출 전체라서, 결제수단·검색으로 목록을 좁혀
+   보이는 합계와 다르면 그 차이를 작은 글씨로 알려 준다. */
+function txCatBudgetRow(catId) {
+  if (!catId) return null;
+  var rows = rolloverTable(ui.month).cats;
+  for (var i = 0; i < rows.length; i++) if (rows[i].id === catId) return rows[i];
+  return null;
+}
+function txCatBudgetHtml(cat, listExp) {
+  var row = txCatBudgetRow(cat.id);
+  var limit = row ? row.limit : 0;
+  if (limit <= 0) {
+    return '<div class="tf-budget unset"><span class="tfb-main"><span class="tfb-l">' + esc(cat.name) + ' 예산 미설정</span></span>' +
+      '<span class="tfb-end"><em class="tfb-note">예산을 정하면 남은돈도 보여요</em>' +
+      '<button type="button" class="linkbtn tfb-set" data-act="openBudget">예산 설정</button></span></div>';
+  }
+  var over = row.left < 0;
+  var pct = clamp(row.actual / limit * 100, 0, 100).toFixed(1);
+  var html = '<div class="tf-budget' + (over ? ' over' : '') + '" title="' +
+    esc(monthLabel(ui.month)) + ' 예산으로 계산 — 요약 탭의 한도·남은돈과 같은 값이에요(전월이월 포함)">' +
+    '<span class="tfb-main"><span class="tfb-l">예산</span><b>' + won(limit) + '</b>' +
+    (row.carry ? '<em class="tfb-carry">이월 ' + signed(row.carry) + '</em>' : '');
+  if (listExp !== row.actual) {
+    html += '<em class="tfb-note">' + esc(ui.month === thisMonth() ? '이번 달' : monthLabelShort(ui.month)) +
+      ' 쓴돈 ' + won(row.actual) + ' 기준</em>';
+  }
+  html += '</span>' +
+    '<span class="tfb-end">' +
+      '<span class="tfb-bar" aria-hidden="true"><span style="width:' + pct + '%"></span></span>' +
+      '<span class="tfb-l">' + (over ? '초과' : '남은돈') + '</span>' +
+      '<b class="' + (over ? 'neg' : 'pos') + '">' + won(Math.abs(row.left)) + '</b>' +
+    '</span>';
+  return html + '</div>';
+}
 function txFilterSummaryHtml(list) {
   var hasFilter = !!(ui.q || ui.filterCat || ui.filterPay || ui.filterType !== 'all');
-  if (!hasFilter || !list.length) return '';
+  if (!hasFilter) return '';
+  var cat = ui.filterCat ? catById(ui.filterCat) : null;
+  /* 기록이 하나도 없어도 카테고리를 골랐으면 그 달의 예산은 보여 준다 */
+  if (!list.length && !cat) return '';
   var exp = sumOf(list, 'expense');
   var inc = sumOf(list, 'income');
-  var cat = ui.filterCat ? catById(ui.filterCat) : null;
   var left = cat
     ? '<span class="tf-left"><i class="dot" style="background:' + catColor(cat.id) + '"></i>' + esc(cat.name) + ' · ' + list.length + '건</span>'
     : '<span class="tf-left">조회 결과 · ' + list.length + '건</span>';
@@ -4185,7 +4253,10 @@ function txFilterSummaryHtml(list) {
     if (ui.filterType !== 'income') parts.push('<span>지출 총액 <b>' + fmt(exp) + '원</b></span>');
     if (inc > 0 || ui.filterType === 'income') parts.push('<span>수입 총액 <b class="pos">+' + fmt(inc) + '원</b></span>');
   }
-  return '<div class="txfilterbar" data-txfilterbar>' + left + '<span class="tf-right">' + parts.join('') + '</span></div>';
+  /* 예산은 지출 카테고리에만 있다(수입 카테고리는 계획 금액만) */
+  var budget = cat && cat.kind !== 'income' ? txCatBudgetHtml(cat, exp) : '';
+  return '<div class="txfilterbar' + (budget ? ' hasbudget' : '') + '" data-txfilterbar>' + left +
+    '<span class="tf-right">' + parts.join('') + '</span>' + budget + '</div>';
 }
 /* 표 꼬리말 — 합계 금액은 '금액' 열에 오른쪽 정렬로 놓는다(구글 시트와 같은 자리).
    지출·수입을 한 칸에 몰아 쓰면 좁은 표에서 금액이 잘리므로 줄을 나눠 한도씩 보여 준다 */
@@ -4202,7 +4273,9 @@ function txFootHtml(list, inc, exp) {
 }
 function txBodyHtml(list) {
   if (!list.length) {
-    return '<div class="txempty"><p>' + (state.tx.length ? '조건에 맞는 기록이 없어요.' : '이번 달 기록이 아직 없어요.') + '</p>' +
+    /* 기록이 없어도 카테고리를 골랐으면 그 달 예산은 배너로 보여 준다 */
+    return txFilterSummaryHtml(list) +
+      '<div class="txempty"><p>' + (state.tx.length ? '조건에 맞는 기록이 없어요.' : '이번 달 기록이 아직 없어요.') + '</p>' +
       '<button type="button" class="btn primary sm" data-act="openTx">' + icon('plus', 16) + '첫 기록 추가</button></div>';
   }
   var summaryBar = txFilterSummaryHtml(list);
