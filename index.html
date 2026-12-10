@@ -297,6 +297,13 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .txfilterbar .tf-budget.over { background: #fff7f8; border-color: #f7dade; }
 .txfilterbar .tf-budget.over .tfb-bar > span { background: var(--red); }
 .txfilterbar .tf-budget .tfb-note { font-style: normal; font-size: 11px; color: var(--ink3); }
+/* 연간 예산 줄 (v19) — 월 예산 줄 바로 아래에 같은 모양으로 한 줄 더. 앞의 연도 라벨과
+   근거 알약(1년 할당 · 분기 할당 × 4 · 월 예산 × 12)으로 어느 숫자인지 밝힌다 */
+.txfilterbar .tf-budget.annual { margin-top: 2px; background: #fbfcff; border-color: #e3ebfa; }
+.txfilterbar .tf-budget.annual .tfb-bar { background: #e8eefb; }
+.txfilterbar .tf-budget.annual .tfb-bar > span { background: #6f8fd8; }
+.txfilterbar .tf-budget.annual .tfb-carry { background: #eef4ff; }
+.txfilterbar .tf-budget.annual.over .tfb-bar > span { background: var(--red); }
 .txfilterbar .tf-budget.unset { background: #fbfcfe; border-color: var(--line); }
 .txfilterbar .tf-budget.unset .tfb-l { font-size: 12px; }
 @media (max-width: 520px) { .txfilterbar .tf-budget.unset .tfb-note { display: none; } }
@@ -4235,6 +4242,55 @@ function txCatBudgetHtml(cat, listExp) {
     '</span>';
   return html + '</div>';
 }
+/* 연간 예산 줄 (v19) — 월 예산 줄 아래에 같은 배너 안에서 한 줄 더 보여 준다.
+   연간 예산액은 앱이 이미 저장·계산하는 값에서 그대로 가져온다.
+     ① `예산 · 이월 설정` 의 `1년 할당` 이 있으면 그 금액(요약 탭 `기간 할당` 과 같은 값)
+     ② `분기 할당` 뿐이면 분기 금액 × 4
+     ③ 둘 다 없으면 월 기본예산 × 12
+   연간 쓴돈은 그 해 1월부터 선택한 달까지 이 카테고리 지출 합 — 1년 할당의 기간 누적
+   (periodStatsOf)과 같은 계산이고, 매달 고정으로 자동 만들어진 기록도 들어간다. */
+function txCatAnnualStats(cat) {
+  var sums = expenseSumsByMonth();
+  var year = String(ui.month).slice(0, 4);
+  var pbudget = Math.max(0, int(cat.periodBudget));
+  var pkey = periodKey(cat.period);
+  var budget = 0, basis = '';
+  if (pkey === 'year' && pbudget) { budget = pbudget; basis = '1년 할당'; }
+  else if (pkey === 'quarter' && pbudget) { budget = pbudget * 4; basis = '분기 할당 × 4'; }
+  else if (Math.max(0, int(cat.budget)) > 0) { budget = Math.max(0, int(cat.budget)) * 12; basis = '월 예산 × 12'; }
+  var spend = 0;
+  monthsRange(year + '-01', ui.month).forEach(function (mm) { spend += monthExpenseOf(sums, cat.id, mm); });
+  return {
+    year: year, budget: budget, basis: basis, spend: spend,
+    left: budget - spend, pct: budget ? (spend / budget) * 100 : 0,
+    through: parseInt(ui.month.slice(5, 7), 10) || 12, active: budget > 0
+  };
+}
+function txCatAnnualHtml(cat) {
+  var st = txCatAnnualStats(cat);
+  var row = txCatBudgetRow(cat.id);
+  var label = st.year + '년 연간 예산';
+  if (!st.active) {
+    /* 월 예산도 0원이면 위 줄의 `예산 미설정` 하나로 충분하다 */
+    if (!row || row.limit <= 0) return '';
+    return '<div class="tf-budget annual unset"><span class="tfb-main"><span class="tfb-l">' + label + ' 미설정</span></span>' +
+      '<span class="tfb-end"><em class="tfb-note">1년 할당을 정하면 연간 남은돈도 보여요</em>' +
+      '<button type="button" class="linkbtn tfb-set" data-act="openBudget">1년 할당 설정</button></span></div>';
+  }
+  var over = st.left < 0;
+  var pct = clamp(st.pct, 0, 100).toFixed(1);
+  var span = st.through >= 12 ? '1~12월' : '1~' + st.through + '월';
+  return '<div class="tf-budget annual' + (over ? ' over' : '') + '" title="' +
+    esc(label + '으로 계산 — ' + span + ' 쓴돈 ' + won(st.spend) + ' (' + st.basis + ')' ) + '">' +
+    '<span class="tfb-main"><span class="tfb-l">' + label + '</span><b>' + won(st.budget) + '</b>' +
+    '<em class="tfb-carry">' + st.basis + '</em>' +
+    '<em class="tfb-note">' + span + ' 쓴돈 ' + won(st.spend) + '</em></span>' +
+    '<span class="tfb-end">' +
+      '<span class="tfb-bar" aria-hidden="true"><span style="width:' + pct + '%"></span></span>' +
+      '<span class="tfb-l">' + (over ? '연간 초과' : '연간 남은돈') + '</span>' +
+      '<b class="' + (over ? 'neg' : 'pos') + '">' + won(Math.abs(st.left)) + '</b>' +
+    '</span></div>';
+}
 function txFilterSummaryHtml(list) {
   var hasFilter = !!(ui.q || ui.filterCat || ui.filterPay || ui.filterType !== 'all');
   if (!hasFilter) return '';
@@ -4253,8 +4309,8 @@ function txFilterSummaryHtml(list) {
     if (ui.filterType !== 'income') parts.push('<span>지출 총액 <b>' + fmt(exp) + '원</b></span>');
     if (inc > 0 || ui.filterType === 'income') parts.push('<span>수입 총액 <b class="pos">+' + fmt(inc) + '원</b></span>');
   }
-  /* 예산은 지출 카테고리에만 있다(수입 카테고리는 계획 금액만) */
-  var budget = cat && cat.kind !== 'income' ? txCatBudgetHtml(cat, exp) : '';
+  /* 예산은 지출 카테고리에만 있다(수입 카테고리는 계획 금액만). 월 예산 줄 아래에 연간 예산 줄을 붙인다 */
+  var budget = cat && cat.kind !== 'income' ? txCatBudgetHtml(cat, exp) + txCatAnnualHtml(cat) : '';
   return '<div class="txfilterbar' + (budget ? ' hasbudget' : '') + '" data-txfilterbar>' + left +
     '<span class="tf-right">' + parts.join('') + '</span>' + budget + '</div>';
 }
