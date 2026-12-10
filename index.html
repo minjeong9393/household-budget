@@ -241,22 +241,6 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .catrow .periodcell input:disabled { background: #f2f5fa; color: var(--ink3); }
 .catrow.hasperiod .periodcell .plbl { color: var(--accent-dark); }
 
-/* 적용 시작월 (예산 설정 시트 — 기간 할당 줄 아래) */
-.catrow .startcell {
-  grid-column: 1 / -1; display: flex; align-items: center; gap: 6px;
-  min-width: 0; padding: 0 0 3px;
-}
-.catrow .startcell .plbl { flex: none; font-size: 10.5px; font-weight: 700; color: var(--ink3); }
-.catrow .startcell input {
-  flex: 0 0 auto; width: 138px; min-width: 0; height: 30px; font-size: 12.5px;
-  padding: 0 8px; border-radius: 9px; background: #fbfcfe; border: 1px solid var(--line2);
-}
-.catrow .startcell .startnote {
-  font-style: normal; flex: 1 1 auto; min-width: 0; font-size: 10.5px; color: var(--ink3);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.catrow.hasstart .startcell .plbl { color: var(--accent-dark); }
-
 /* ---------- 거래 ---------- */
 .txsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
 .tchip { background: var(--card); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow); }
@@ -1423,8 +1407,8 @@ function normalize(raw) {
       row.period = periodKey(c.period);
       row.periodBudget = Math.max(0, int(c.periodBudget));
       if (!row.periodBudget || !row.period) { row.period = ''; row.periodBudget = 0; }
-      /* 적용 시작월 — 비어 있으면 모든 달에 적용, 있으면 그 달부터 적용·이월한다 */
-      row.startMonth = isMonthKey(c.startMonth) ? c.startMonth : '';
+      /* v24 — 카테고리별 `적용 시작` 은 없앴다. 예전 저장분에 남아 있는 c.startMonth 는
+       * 읽지 않고 버린다(오류 없이 무시 — 예산·이월 계산은 모든 달에 적용). */
     }
     else row.plan = Math.max(0, int(c.plan));
     st.cats.push(row);
@@ -1605,10 +1589,6 @@ function lastMonth() {
  * 기간 시작은 달력 기준 — 1년은 그 해 1월, 분기는 1·4·7·10월부터. */
 function periodKey(p) { return p === 'quarter' || p === 'year' ? p : ''; }
 function periodLabel(p) { return p === 'year' ? '1년' : p === 'quarter' ? '분기' : ''; }
-/* 카테고리별 `적용 시작월` — '' 이면 모든 달, 'YYYY-MM' 이면 그 달부터 예산·이월·기간 할당을 센다. */
-function catStartOf(c) { return isMonthKey(c && c.startMonth) ? c.startMonth : ''; }
-function catBeforeStart(c, m) { var s = catStartOf(c); return !!(s && isMonthKey(m) && m < s); }
-function monthShortKey(m) { return isMonthKey(m) ? m.slice(2, 4) + '.' + m.slice(5, 7) : ''; }
 function periodStartOf(p, m) {
   var month = isMonthKey(m) ? m : thisMonth();
   var year = month.slice(0, 4);
@@ -1645,13 +1625,7 @@ function periodStatsOf(c, m, sums) {
     prior: 0, current: 0, actual: 0, left: budget, pct: 0, active: false
   };
   if (!period || !start || !budget) { stat.period = ''; stat.budget = 0; return stat; }
-  var cs = catStartOf(c);
-  if (cs && target < cs) {
-    /* 적용 시작 전 — 기간 할당도 아직 시작하지 않았다(요약 표에 누적이 뜨지 않게) */
-    stat.period = ''; stat.budget = 0; stat.start = ''; stat.left = 0;
-    return stat;
-  }
-  /* 기간 누적은 적용 시작월과 상관없이 달력 연초(1년 1월, 분기 1·4·7·10월)부터 센다 */
+  /* 기간 누적은 달력 연초(1년 1월, 분기 1·4·7·10월)부터 센다 */
   stat.start = start;
   stat.active = true;
   stat.current = monthExpenseOf(sums, c.id, target);
@@ -1692,23 +1666,6 @@ function rolloverTable(m) {
 
   months.forEach(function (mm) {
     expenseCats.forEach(function (c) {
-      var cs = catStartOf(c);
-      /* 적용 시작월보다 앞선 달 — 기본예산도 이월도 한도도 없다(이월도 쌓이지 않는다) */
-      if (cs && mm < cs) {
-        carry[c.id] = 0;
-        if (mm === target) {
-          var spent = monthExpenseOf(sums, c.id, mm);
-          out.cats.push({
-            id: c.id, name: c.name, budget: 0, carry: 0, limit: 0,
-            /* 남은돈은 화면에서 `—` 로 보이지만, 합계가 `한도 − 쓴돈`과 맛아떨어지게 값은 둔다 */
-            actual: spent, left: -spent, next: 0, roll: !!c.roll,
-            beforeStart: true, startMonth: cs,
-            period: '', periodBudget: 0, periodStart: '',
-            periodPrior: 0, periodNow: 0, periodActual: 0, periodLeft: 0, periodPct: 0
-          });
-        }
-        return;
-      }
       var budget = Math.max(0, int(c.budget));
       var prev = c.roll ? (carry[c.id] || 0) : 0;
       var limit = budget + prev;
@@ -1721,7 +1678,6 @@ function rolloverTable(m) {
         out.cats.push({
           id: c.id, name: c.name, budget: budget, carry: prev, limit: limit,
           actual: actual, left: left, next: next, roll: !!c.roll,
-          beforeStart: false, startMonth: cs,
           period: ps.period, periodBudget: ps.budget, periodStart: ps.start,
           periodPrior: ps.prior, periodNow: ps.current, periodActual: ps.actual,
           periodLeft: ps.left, periodPct: ps.pct
@@ -3047,21 +3003,15 @@ function viewSummary() {
     '<div class="ptable-head"><span>카테고리</span><span>기본예산</span><span>전월이월</span><span>한도</span><span>쓴돈</span><span>남은돈</span>' +
     (hasPeriod ? '<span>기간 할당 <em>누적 / 예산</em></span>' : '') + '</div>' +
     roll.cats.map(function (c) {
-      /* 적용 시작월보다 앞선 달 — 한도 0으로 두고, 이름만 보여 준다 (v22: `27.01부터` 배지 제거) */
-      var pre = !!c.beforeStart;
-      var badge = pre
-        ? ''
-        : (c.roll ? '<em class="rolltag">이월</em>' : '');
-      return '<div class="prow' + (pre ? ' prestarts' : '') + '" data-cat="' + c.id + '" style="--c:' + catColor(c.id) + '">' +
+      var badge = c.roll ? '<em class="rolltag">이월</em>' : '';
+      return '<div class="prow" data-cat="' + c.id + '" style="--c:' + catColor(c.id) + '">' +
         '<span class="pname"><i class="dot" style="background:' + catColor(c.id) + '"></i>' + esc(c.name) +
         badge + '</span>' +
         '<span class="pnum">' + fmt(c.budget) + '</span>' +
         '<span class="pnum' + (c.carry ? ' carry' : '') + '">' + (c.carry ? signed(c.carry) : '—') + '</span>' +
         '<span class="pnum">' + fmt(c.limit) + '</span>' +
         '<span class="pnum">' + fmt(c.actual) + '</span>' +
-        (pre
-          ? '<span class="pnum muted muted-dash"><b>—</b></span>'
-          : '<span class="pnum ' + (c.left < 0 ? 'neg' : 'pos') + '"><b>' + signed(c.left) + '</b></span>') +
+        '<span class="pnum ' + (c.left < 0 ? 'neg' : 'pos') + '"><b>' + signed(c.left) + '</b></span>' +
         '<span class="pbar-mini"><i style="width:' + (c.limit ? clamp(c.actual / c.limit * 100, 0, 100).toFixed(1) : 0) + '%"></i></span>' +
         (hasPeriod ? periodCell(c) : '') +
         '</div>';
@@ -3392,7 +3342,7 @@ function budgetSheet() {
   if (!ui.draft) {
     ui.draft = {
       cats: state.cats.map(function (c) {
-        return Object.assign({ period: '', periodBudget: 0, startMonth: '' }, c, { period: periodKey(c.period), startMonth: isMonthKey(c.startMonth) ? c.startMonth : '' });
+        return Object.assign({ period: '', periodBudget: 0 }, c, { period: periodKey(c.period) });
       }),
       settings: Object.assign({}, state.settings)
     };
@@ -3405,8 +3355,7 @@ function budgetSheet() {
     var isInc = c.kind === 'income';
     var period = periodKey(c.period);
     var pbudget = Math.max(0, int(c.periodBudget));
-    var startM = isMonthKey(c.startMonth) ? c.startMonth : '';
-    return '<div class="catrow' + (!isInc && period ? ' hasperiod' : '') + (!isInc && startM ? ' hasstart' : '') + '" data-row="' + i + '">' +
+    return '<div class="catrow' + (!isInc && period ? ' hasperiod' : '') + '" data-row="' + i + '">' +
       '<input class="catname" data-field="name" data-idx="' + i + '" value="' + esc(c.name) + '" aria-label="카테고리 이름">' +
       '<input class="catbudget" data-field="' + (isInc ? 'plan' : 'budget') + '" data-idx="' + i + '" data-money inputmode="numeric" ' +
       'value="' + (num(isInc ? c.plan : c.budget) ? fmt(isInc ? c.plan : c.budget) : '') + '" placeholder="0" aria-label="월 예산">' +
@@ -3424,12 +3373,6 @@ function budgetSheet() {
         '<input class="catperiodamt" data-field="periodBudget" data-idx="' + i + '" data-money inputmode="numeric" ' +
         'value="' + (period && pbudget ? fmt(pbudget) : '') + '" placeholder="' + (period ? '0' : '—') + '"' +
         (period ? '' : ' disabled') + ' aria-label="기간 할당 예산">' +
-        '</div>' +
-        '<div class="startcell">' +
-        '<span class="plbl">적용 시작</span>' +
-        '<input type="month" class="catstart" data-field="startMonth" data-idx="' + i + '" ' +
-        'value="' + esc(startM) + '" aria-label="' + esc(c.name) + ' 적용 시작월">' +
-        '<em class="startnote">' + (startM ? esc(monthLabel(startM)) + '부터' : '비워 두면 모든 달') + '</em>' +
         '</div>') +
       '</div>';
   }
@@ -3459,7 +3402,6 @@ function budgetSheet() {
     expIdx.map(function (i) { return row(i, d.cats[i]); }).join('') +
     '<button type="button" class="btn ghost sm addcat" data-act="addCat" data-kind="expense">' + icon('plus', 15) + '카테고리 추가</button>' +
     '<p class="hintline">기간 할당에 <b>분기</b>나 <b>1년</b>을 고르고 금액을 넣으면, 월 예산과 별도로 그 기간에 얼마 썼는지 누적으로 보여 드려요.</p>' +
-    '<p class="hintline"><b>적용 시작</b>을 넣으면 그 달부터 월 예산·이월·기간 할당을 세기 시작해요. 그 전 달에는 한도가 0으로 나오고 이월도 쌓이지 않아요. 비워 두면 모든 달에 적용됩니다.</p>' +
     '</div>' +
     '<div class="sect">' +
     '<h3>수입 카테고리 <em>계획</em></h3>' +
@@ -3779,8 +3721,7 @@ function submitBudget(form) {
     return {
       id: c.id, kind: 'expense', name: c.name,
       budget: Math.max(0, int(c.budget)), roll: c.roll !== false,
-      period: period, periodBudget: pbudget,
-      startMonth: isMonthKey(c.startMonth) ? c.startMonth : ''
+      period: period, periodBudget: pbudget
     };
   });
   if (!state.cats.some(function (c) { return c.kind === 'income'; })) {
@@ -3983,7 +3924,7 @@ var actions = {
     if (form) syncDraftFromForm(form);
     ui.draft.cats.push(kind === 'income'
       ? { id: 'n' + uid().slice(0, 6), kind: 'income', name: '새 수입', plan: 0 }
-      : { id: 'n' + uid().slice(0, 6), kind: 'expense', name: '새 카테고리', budget: 0, roll: true, period: '', periodBudget: 0, startMonth: '' });
+      : { id: 'n' + uid().slice(0, 6), kind: 'expense', name: '새 카테고리', budget: 0, roll: true, period: '', periodBudget: 0 });
     renderSheet();
   },
   delCat: function (d) {
@@ -4134,7 +4075,6 @@ function syncDraftFromForm(form) {
     var c = ui.draft.cats[i];
     if (!c) return;
     if (field === 'name') c.name = String(f.value || '').slice(0, 20);
-    else if (field === 'startMonth') c.startMonth = isMonthKey(f.value) ? f.value : '';
     else c[field] = Math.max(0, int(String(f.value || '').replace(/[^0-9]/g, '')));
   });
   Array.prototype.forEach.call(form.querySelectorAll('[data-act="setCatPeriod"]'), function (sel) {
@@ -4203,15 +4143,6 @@ document.addEventListener('input', function (e) {
     var c = ui.draft && ui.draft.cats[i];
     if (c) {
       if (field === 'name') c.name = t.value.slice(0, 20);
-      else if (field === 'startMonth') {
-        c.startMonth = isMonthKey(t.value) ? t.value : '';
-        /* 입력하는 자리에서 바로 `2027년 1월부터` / `비워 두면 모든 달` 로 바꿔 준다 */
-        var cell = t.closest ? t.closest('.startcell') : null;
-        var note = cell ? cell.querySelector('.startnote') : null;
-        if (note) note.textContent = c.startMonth ? monthLabel(c.startMonth) + '부터' : '비워 두면 모든 달';
-        var rw = t.closest ? t.closest('.catrow') : null;
-        if (rw) rw.classList.toggle('hasstart', !!c.startMonth);
-      }
       else c[field] = Math.max(0, int(digits(t.value)));
     }
   }
@@ -4302,14 +4233,6 @@ function txCatBudgetRow(catId) {
 function txCatBudgetHtml(cat, listExp) {
   var row = txCatBudgetRow(cat.id);
   var limit = row ? row.limit : 0;
-  /* 적용 시작월보다 앞선 달 — 예산이 아직 시작하지 않았다고 알려 준다(한도 200만 원을 보여 주지 않는다) */
-  if (row && row.beforeStart) {
-    return '<div class="tf-budget unset beforestart" title="' + esc(monthLabel(row.startMonth) + '부터 적용') + '">' +
-      '<span class="tfb-main"><span class="tfb-l">' + esc(cat.name) + ' 예산</span>' +
-      '<b>' + esc(monthShortKey(row.startMonth)) + '부터</b></span>' +
-      '<span class="tfb-end"><em class="tfb-note">' + esc(monthLabel(row.startMonth)) + '부터 적용돼요</em>' +
-      '<button type="button" class="linkbtn tfb-set" data-act="openBudget">예산 설정</button></span></div>';
-  }
   if (limit <= 0) {
     return '<div class="tf-budget unset"><span class="tfb-main"><span class="tfb-l">' + esc(cat.name) + ' 예산 미설정</span></span>' +
       '<span class="tfb-end"><em class="tfb-note">예산을 정하면 남은돈도 보여요</em>' +
@@ -4345,39 +4268,25 @@ function txCatAnnualStats(cat) {
   var year = String(ui.month).slice(0, 4);
   var pbudget = Math.max(0, int(cat.periodBudget));
   var pkey = periodKey(cat.period);
-  var cs = catStartOf(cat);
   var through = parseInt(ui.month.slice(5, 7), 10) || 12;
-  /* 적용 시작월보다 앞선 달 — 연간 예산도 아직 시작 전 */
-  if (cs && ui.month < cs) {
-    return {
-      year: year, budget: 0, basis: '', spend: 0, left: 0, pct: 0,
-      through: through, active: false, before: true, startMonth: cs
-    };
-  }
   var budget = 0, basis = '';
   if (pkey === 'year' && pbudget) { budget = pbudget; basis = '1년 할당'; }
   else if (pkey === 'quarter' && pbudget) { budget = pbudget * 4; basis = '분기 할당 × 4'; }
   else if (Math.max(0, int(cat.budget)) > 0) { budget = Math.max(0, int(cat.budget)) * 12; basis = '월 예산 × 12'; }
   var spend = 0;
-  /* 시작월이 해 중간이어도 연간 쓴돈은 그 해 1월(연초)부터 센다 */
+  /* 연간 쓴돈은 그 해 1월(연초)부터 센다 */
   var from = year + '-01';
   monthsRange(from, ui.month).forEach(function (mm) { spend += monthExpenseOf(sums, cat.id, mm); });
   return {
     year: year, budget: budget, basis: basis, spend: spend,
     left: budget - spend, pct: budget ? (spend / budget) * 100 : 0,
-    through: through, active: budget > 0, before: false, startMonth: cs
+    through: through, active: budget > 0
   };
 }
 function txCatAnnualHtml(cat) {
   var st = txCatAnnualStats(cat);
   var row = txCatBudgetRow(cat.id);
   var label = st.year + '년 연간 예산';
-  if (st.before) {
-    return '<div class="tf-budget annual unset beforestart"><span class="tfb-main"><span class="tfb-l">' +
-      esc(st.startMonth.slice(0, 4) + '년 연간 예산') + '</span>' +
-      '<b>' + esc(monthShortKey(st.startMonth)) + '부터</b></span>' +
-      '<span class="tfb-end"><em class="tfb-note">' + esc(monthLabel(st.startMonth)) + '부터 적용돼요</em></span></div>';
-  }
   if (!st.active) {
     /* 월 예산도 0원이면 위 줄의 `예산 미설정` 하나로 충분하다 */
     if (!row || row.limit <= 0) return '';
