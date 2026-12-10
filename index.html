@@ -183,11 +183,6 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
   font-style: normal; font-size: 10px; font-weight: 700; color: var(--accent-dark);
   background: var(--accent-soft); border-radius: 6px; padding: 1px 5px;
 }
-/* 적용 시작월이 앞으로 잡힌 카테고리 — 이월 배지 자리에 `27.01부터` */
-.starttag {
-  font-style: normal; font-size: 10px; font-weight: 700; color: #6b7280;
-  background: #eef1f6; border-radius: 6px; padding: 1px 5px; white-space: nowrap;
-}
 .prow .pnum { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; }
 .prow .pnum b { font-weight: 800; }
 .prow .pnum:nth-child(2), .prow .pnum:nth-child(3) { display: none; }
@@ -693,7 +688,7 @@ body.sheet-open { overflow: hidden; }
   }
   .prow > * { order: 0 !important; }
   .prow .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
-  .rolltag, .starttag { font-size: 9px; padding: 1px 4px; }
+  .rolltag { font-size: 9px; padding: 1px 4px; }
   .prow .pnum { font-size: 12.5px; letter-spacing: -.2px; }
   .prow .pnum:nth-child(2), .prow .pnum:nth-child(3) { display: block; }
   .prow .pnum { font-size: 12.5px; text-align: right; color: var(--ink2); }
@@ -3044,10 +3039,10 @@ function viewSummary() {
     '<div class="ptable-head"><span>카테고리</span><span>기본예산</span><span>전월이월</span><span>한도</span><span>쓴돈</span><span>남은돈</span>' +
     (hasPeriod ? '<span>기간 할당 <em>누적 / 예산</em></span>' : '') + '</div>' +
     roll.cats.map(function (c) {
-      /* 적용 시작월보다 앞선 달 — 한도 0으로 두고, 이월 배지 대신 `27.01부터`를 작게 보여 준다 */
+      /* 적용 시작월보다 앞선 달 — 한도 0으로 두고, 이름만 보여 준다 (v22: `27.01부터` 배지 제거) */
       var pre = !!c.beforeStart;
       var badge = pre
-        ? '<em class="starttag" title="' + esc(monthLabel(c.startMonth)) + '부터 적용">' + esc(monthShortKey(c.startMonth)) + '부터</em>'
+        ? ''
         : (c.roll ? '<em class="rolltag">이월</em>' : '');
       return '<div class="prow' + (pre ? ' prestarts' : '') + '" data-cat="' + c.id + '" style="--c:' + catColor(c.id) + '">' +
         '<span class="pname"><i class="dot" style="background:' + catColor(c.id) + '"></i>' + esc(c.name) +
@@ -3073,7 +3068,7 @@ function viewSummary() {
     (hasPeriod ? periodTotalCell(roll.total) : '') + '</div>' +
     '</div>' +
     '<p class="table-note">이월은 ' + monthLabel(roll.start) + '부터 차례로 계산해요. 남은돈이 다음 달 한도에 더해지고, 1월에는 0원에서 새로 시작해요(해가 바뀌면 전년 잔액은 넘기지 않아요).' +
-    (roll.cats.some(function (c) { return c.beforeStart; }) ? ' `27.01부터` 처럼 붙은 카테고리는 그 달부터 한도가 생기고, 그 전 달에는 한도 0·이월 없음으로 보여요.' : '') +
+    '' +
     (hasPeriod ? '' : ' 분기·1년 할당 예산을 정하면 월 예산과 별도로 그 기간 누적을 같이 보여 드려요.') + '</p>' +
     '</section>';
 
