@@ -335,6 +335,35 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
   height: 34px; border-radius: 10px; border: 1px solid var(--line);
   background: #fafbfe; padding: 0 6px; font-size: 12.5px; color: var(--ink2); max-width: 122px;
 }
+.payfilter-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 9px;
+  border-radius: 10px; border: 1px solid var(--line); background: #fafbfe;
+  font-size: 12.5px; font-weight: 600; color: var(--ink2); max-width: 144px;
+}
+.payfilter-btn span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payfilter-btn .caret { font-size: 10px; color: var(--ink3); flex: none; }
+.payfilter-btn.on { background: var(--accent-soft); border-color: #c9d8ff; color: var(--accent-dark); font-weight: 700; }
+.payfilter-box {
+  margin-top: 8px; padding: 10px 11px; border-radius: 12px;
+  border: 1px solid var(--line); background: #f8fafe;
+}
+.payfilter-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px; font-size: 12px; color: var(--ink3); font-weight: 600;
+}
+.payfilter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.paychip {
+  display: inline-flex; align-items: center; gap: 4px; height: 31px; padding: 0 11px;
+  border-radius: 999px; border: 1px solid var(--line); background: #fff;
+  font-size: 12.5px; font-weight: 600; color: var(--ink2);
+}
+.paychip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.paytags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.paytag {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+  border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark);
+  font-size: 11.5px; font-weight: 700;
+}
 .txcards { display: block; }
 .daygroup { margin-bottom: 6px; }
 .dayhead {
@@ -1350,7 +1379,8 @@ var ui = {
   month: thisMonth(),
   filterType: 'all',
   filterCat: '',
-  filterPay: '',
+  filterPays: [],
+  payMenuOpen: false,
   q: '',
   sortDir: 'desc',    /* 거래 목록 날짜 정렬 — desc(최신순 ↓, 기본) / asc(오래된순 ↑) */
   sheet: null,        /* 열린 시트 이름 */
@@ -3044,7 +3074,7 @@ function filteredTx() {
     if (monthOf(t.date) !== ui.month) return false;
     if (ui.filterType !== 'all' && t.type !== ui.filterType) return false;
     if (ui.filterCat && t.cat !== ui.filterCat) return false;
-    if (ui.filterPay && t.pay !== ui.filterPay) return false;
+    if (ui.filterPays.length && ui.filterPays.indexOf(t.pay) < 0) return false;
     if (q) {
       var hay = (t.desc + ' ' + t.memo + ' ' + catName(t.cat) + ' ' + t.amount + ' ' + (t.pay || '')).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
@@ -3070,6 +3100,28 @@ function txPanel(compact) {
   var cats = catsOf('expense').concat(catsOf('income'));
   var pays = payMethodChips();
 
+  var payLabel = ui.filterPays.length === 0
+    ? '결제수단 전체'
+    : ui.filterPays.length === 1 ? ui.filterPays[0] : '결제수단 ' + ui.filterPays.length + '개';
+  var payBox = ui.payMenuOpen
+    ? '<div class="payfilter-box" role="group" aria-label="결제수단 다중 선택">' +
+      '<div class="payfilter-head"><span>결제수단 선택 (1개 또는 여러 개)</span>' +
+      '<button type="button" class="linkbtn" data-act="togglePayMenu">닫기</button></div>' +
+      '<div class="payfilter-chips">' +
+      '<button type="button" class="paychip' + (ui.filterPays.length === 0 ? ' on' : '') + '" data-act="clearFilterPay">전체</button>' +
+      pays.map(function (p) {
+        var on = ui.filterPays.indexOf(p) >= 0;
+        return '<button type="button" class="paychip' + (on ? ' on' : '') + '" data-act="toggleFilterPay" data-pay="' + esc(p) + '">' +
+          (on ? '✓ ' : '') + esc(p) + '</button>';
+      }).join('') +
+      '</div></div>'
+    : (ui.filterPays.length
+      ? '<div class="paytags">' + ui.filterPays.map(function (p) {
+          return '<button type="button" class="paytag" data-act="toggleFilterPay" data-pay="' + esc(p) + '" aria-label="' + esc(p) + ' 선택 해제">' +
+            esc(p) + ' ×</button>';
+        }).join('') + '</div>'
+      : '');
+
   var toolbar = '<div class="txtools">' +
     '<div class="searchbox">' + icon('search', 17) +
     '<input type="search" class="txsearch" data-search placeholder="설명 · 메모로 찾기" value="' + esc(ui.q) + '" aria-label="거래 검색">' +
@@ -3085,15 +3137,12 @@ function txPanel(compact) {
     cats.map(function (c) {
       return '<option value="' + c.id + '"' + (ui.filterCat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>';
     }).join('') + '</select>' +
-    '<select class="minisel" data-act="setFilterPay" aria-label="결제수단">' +
-    '<option value="">결제수단 전체</option>' +
-    pays.map(function (p) {
-      return '<option value="' + esc(p) + '"' + (ui.filterPay === p ? ' selected' : '') + '>' + esc(p) + '</option>';
-    }).join('') + '</select>' +
+    '<button type="button" class="payfilter-btn' + (ui.filterPays.length || ui.payMenuOpen ? ' on' : '') + '" data-act="togglePayMenu" aria-expanded="' + (ui.payMenuOpen ? 'true' : 'false') + '" aria-label="결제수단 필터">' +
+    '<span>' + esc(payLabel) + '</span><span class="caret" aria-hidden="true">' + (ui.payMenuOpen ? '▴' : '▾') + '</span></button>' +
     sortButton() +
-    (ui.q || ui.filterCat || ui.filterPay || ui.filterType !== 'all'
+    (ui.q || ui.filterCat || ui.filterPays.length || ui.filterType !== 'all'
       ? '<button type="button" class="linkbtn" data-act="clearFilter">초기화</button>' : '') +
-    '</div>';
+    '</div>' + payBox;
 
   var head = '<div class="card-head"><h2>거래 내역</h2>' +
     '<span class="muted">' + list.length + '건 · 지출 ' + fmt(exp) + ' · 수입 ' + fmt(inc) + '</span></div>';
@@ -4017,9 +4066,18 @@ var actions = {
   },
   setFilterType: function (d) { ui.filterType = d.type || 'all'; render(); },
   setFilterCat: function (d, node) { ui.filterCat = node.value; render(); },
-  setFilterPay: function (d, node) { ui.filterPay = node.value; render(); },
+  togglePayMenu: function () { ui.payMenuOpen = !ui.payMenuOpen; render(); },
+  toggleFilterPay: function (d) {
+    var p = d.pay || '';
+    if (!p) { ui.filterPays = []; render(); return; }
+    var idx = ui.filterPays.indexOf(p);
+    if (idx >= 0) ui.filterPays.splice(idx, 1);
+    else ui.filterPays.push(p);
+    render();
+  },
+  clearFilterPay: function () { ui.filterPays = []; render(); },
   toggleSort: function () { ui.sortDir = saveSortDir(ui.sortDir === 'asc' ? 'desc' : 'asc'); render(); },
-  clearFilter: function () { ui.filterType = 'all'; ui.filterCat = ''; ui.filterPay = ''; ui.q = ''; render(); },
+  clearFilter: function () { ui.filterType = 'all'; ui.filterCat = ''; ui.filterPays = []; ui.payMenuOpen = false; ui.q = ''; render(); },
   exportXlsx: function () { exportXlsx(); },
   exportCsv: function () { exportCsv(); },
   exportJson: function () { exportJson(); },
@@ -4309,7 +4367,7 @@ function txCatAnnualHtml(cat) {
     '</span></div>';
 }
 function txFilterSummaryHtml(list) {
-  var hasFilter = !!(ui.q || ui.filterCat || ui.filterPay || ui.filterType !== 'all');
+  var hasFilter = !!(ui.q || ui.filterCat || ui.filterPays.length || ui.filterType !== 'all');
   if (!hasFilter) return '';
   var cat = ui.filterCat ? catById(ui.filterCat) : null;
   /* 기록이 하나도 없어도 카테고리를 골랐으면 그 달의 예산은 보여 준다 */
@@ -4318,7 +4376,7 @@ function txFilterSummaryHtml(list) {
   var inc = sumOf(list, 'income');
   var left = cat
     ? '<span class="tf-left"><i class="dot" style="background:' + catColor(cat.id) + '"></i>' + esc(cat.name) + ' · ' + list.length + '건</span>'
-    : '<span class="tf-left">조회 결과 · ' + list.length + '건</span>';
+    : '<span class="tf-left">' + (ui.filterPays.length ? '결제수단(' + esc(ui.filterPays.join(', ')) + ') · ' : '조회 결과 · ') + list.length + '건</span>';
   var parts = [];
   if (cat && cat.kind === 'income' && !exp) {
     parts.push('<span>수입 총액 <b class="pos">+' + fmt(inc) + '원</b></span>');
