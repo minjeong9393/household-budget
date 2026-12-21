@@ -143,13 +143,15 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .hero-amt.pos { color: var(--green); }
 .hero-amt.neg { color: var(--red); }
 .hero-sub { font-size: 12.5px; color: var(--ink3); }
-/* v29 — 이번 달 저축 카드 아래는 `누적 저축` · `남은 한도` · `고정 지출` 3칸 */
+/* v30 — 이번 달 저축 카드 아래는 `누적 저축` · `남은 한도(예산−지출)` · `고정 지출` 3칸 */
 .hero-side {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
   margin-top: 14px; padding-top: 13px; border-top: 1px dashed var(--line2);
 }
+/* 라벨 영역은 두 줄(라벨 15px + 괄호 힌트 12px) 높이를 늘 확보해 세 칸의 금액 줄이 같은 높이에 오게 한다 */
 .hs-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.hs-row span { font-size: 11.5px; color: var(--ink3); font-weight: 600; }
+.hs-row span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 3px; font-size: 11.5px; line-height: 15px; min-height: 27px; color: var(--ink3); font-weight: 600; }
+.hs-hint { font-size: 10px; font-weight: 500; line-height: 12px; opacity: .85; white-space: nowrap; letter-spacing: -.1px; }
 .hs-row b { font-size: 13.5px; font-weight: 800; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 게이지 ---------- */
@@ -3018,7 +3020,7 @@ function viewSummary() {
     '</div>' +
     '<div class="hero-side">' +
     '<div class="hs-row"><span>누적 저축</span><b>' + won(sav.row.cum) + '</b></div>' +
-    '<div class="hs-row"><span>남은 한도</span><b class="' + (roll.total.left < 0 ? 'neg' : '') + '">' + won(roll.total.left) + '</b></div>' +
+    '<div class="hs-row"><span>남은 한도<small class="hs-hint">(예산−지출)</small></span><b class="' + (roll.total.left < 0 ? 'neg' : '') + '">' + won(roll.total.left) + '</b></div>' +
     '<div class="hs-row"><span>고정 지출</span><b>' + won(fixedTotal) + '</b></div>' +
     '</div>' +
     '</section>';
