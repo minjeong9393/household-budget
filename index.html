@@ -143,9 +143,9 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .hero-amt.pos { color: var(--green); }
 .hero-amt.neg { color: var(--red); }
 .hero-sub { font-size: 12.5px; color: var(--ink3); }
-/* v28 — 이번 달 저축 카드 아래는 `누적 저축` · `남은 한도` 2칸 */
+/* v29 — 이번 달 저축 카드 아래는 `누적 저축` · `남은 한도` · `고정 지출` 3칸 */
 .hero-side {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
   margin-top: 14px; padding-top: 13px; border-top: 1px dashed var(--line2);
 }
 .hs-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -3002,6 +3002,10 @@ function viewSummary() {
   var inc = incomeTable(ui.month);
   var tot = monthTotals(ui.month);
   var sav = savingsOf(ui.month);
+  /* v29 — 이번 달 지출 중 '고정' 배지가 붙는 기록(매달 고정 원본 fixed · 자동 생성분 recurOrigin)의 합계 */
+  var fixedTotal = txOfMonth(ui.month).reduce(function (a, t) {
+    return a + (t.type === 'expense' && (t.fixed || t.recurOrigin) ? num(t.amount) : 0);
+  }, 0);
   var goal = int(state.settings.maxSpend);
   var goalPct = goal ? clamp(tot.expense / goal * 100, 0, 100) : 0;
   var over = goal ? tot.expense - goal : 0;
@@ -3015,6 +3019,7 @@ function viewSummary() {
     '<div class="hero-side">' +
     '<div class="hs-row"><span>누적 저축</span><b>' + won(sav.row.cum) + '</b></div>' +
     '<div class="hs-row"><span>남은 한도</span><b class="' + (roll.total.left < 0 ? 'neg' : '') + '">' + won(roll.total.left) + '</b></div>' +
+    '<div class="hs-row"><span>고정 지출</span><b>' + won(fixedTotal) + '</b></div>' +
     '</div>' +
     '</section>';
 
