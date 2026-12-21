@@ -722,10 +722,14 @@ body.sheet-open { overflow: hidden; }
   /* 거래: 카드 대신 표 */
   .txcards { display: none; }
   .txtablewrap { display: block; }
-  .txtable { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+  /* v26 — 표 폭을 max-width 로 묶어, 남는 폭을 전부 먹던 설명칸이 과하게 넓어지지 않게 한다
+     (넓은 PC 화면에서 결제수단·카테고리 열이 오른쪽으로 멀리 떨어져 보이던 문제).
+     표가 들어갈 자리가 더 좁으면 width:100% 그대로 줄어든다 */
+  .txtable { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
   /* 열 순서·폭: 날짜 | 금액 | 설명 | 결제수단 | 카테고리 (구글 시트와 같은 순서).
      날짜(연도 포함)·결제수단·카테고리는 글자가 잘리지 않게 최소 폭을 주고,
-     설명은 남는 폭을 쓰고 넘치면 …로 줄인다. 금액은 큰 금액도 한 줄로 들어간다 */
+     설명은 남는 폭을 쓰고 넘치면 …로 줄인다. 금액은 큰 금액도 한 줄로 들어간다.
+     720px 기준: 날짜 104 + 금액 118 + 결제수단 120 + 카테고리 134 → 설명 약 244px */
   .txtable th:nth-child(1), .txtable td:nth-child(1) { width: 104px; }
   .txtable th:nth-child(2), .txtable td:nth-child(2) { width: 118px; }
   .txtable th:nth-child(4), .txtable td:nth-child(4) { width: 120px; }
