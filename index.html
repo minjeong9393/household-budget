@@ -183,7 +183,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
   font-style: normal; font-size: 10px; font-weight: 700; color: var(--accent-dark);
   background: var(--accent-soft); border-radius: 6px; padding: 1px 5px;
 }
-.prow .pnum { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.prow .pnum { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; font-weight: 700; }
 .prow .pnum b { font-weight: 800; }
 .prow .pnum:nth-child(2), .prow .pnum:nth-child(3) { display: none; }
 .prow .pnum:nth-child(6) { order: 2; margin-left: auto; font-size: 14px; font-weight: 800; color: var(--ink); }
@@ -198,6 +198,8 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .prow.ptotal { border-top: 1.5px solid var(--line2); font-weight: 800; }
 .prow.ptotal .pname { font-weight: 800; }
 .prow.ptotal .pnum { color: var(--ink); font-size: 13px; font-weight: 700; }
+/* v27 — 마이너스(-) 금액은 굵은 글씨 그대로 빨간색 */
+.prow .pnum.neg { color: var(--red); }
 .prow.ptotal .pbar-mini { display: none; }
 .table-note { font-size: 11.5px; color: var(--ink3); margin-top: 10px; line-height: 1.5; }
 
@@ -218,7 +220,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .pperiod-main { display: flex; align-items: baseline; gap: 5px; min-width: 0; white-space: nowrap; overflow: hidden; }
 .pperiod-main b { font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .pperiod-main .pslash { font-size: 11px; color: var(--ink3); }
-.pperiod-main .palloc { font-size: 11.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.pperiod-main .palloc { font-size: 11.5px; color: var(--ink2); font-variant-numeric: tabular-nums; font-weight: 700; }
 .pperiod-sub { display: block; font-size: 10.5px; color: var(--ink3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pperiod-sub b { font-weight: 800; }
 .prow .pperiod .pbar-mini { display: block; margin-top: 6px; height: 4px; }
@@ -681,14 +683,20 @@ body.sheet-open { overflow: hidden; }
   .navfoot { font-size: 10.5px; color: var(--ink3); padding: 10px 8px 2px; border-top: 1px solid var(--line); }
   #view { flex: 1; min-width: 0; padding: 0; }
   .tabbar, .fab { display: none; }
+  /* v27 — 요약: 첫 줄 왼쪽 `이번 달 저축`, 오른쪽 `소비 목표`·`계획 vs 실제`,
+     아래 전체 폭 `카테고리별 계획 · 이월` (요약의 거래 내역 카드는 없앴다) */
   .dash {
     display: grid; grid-template-columns: minmax(0, 424px) minmax(0, 1fr);
     grid-template-areas: "left right" "wide wide";
-    gap: 18px; align-items: start;
+    gap: 18px; align-items: stretch;
   }
-  .col.left { grid-area: left; }
+  .col.left { grid-area: left; display: flex; flex-direction: column; min-width: 0; }
+  /* 왼쪽 히어로 카드가 오른쪽 두 카드와 같은 높이가 되게 늘려 준다 */
+  .col.left .hero { flex: 1 1 auto; display: flex; flex-direction: column; margin-bottom: 0; }
+  .col.left .hero .hero-side { margin-top: auto; }
   .col.right { grid-area: right; display: block; min-width: 0; }
-  .col.wide { grid-area: wide; }
+  .col.right > .card:last-child { margin-bottom: 0; }
+  .col.wide { grid-area: wide; min-width: 0; }
   .card { padding: 18px; margin-bottom: 14px; }
   .hero-amt { font-size: 34px; }
   .monthbar { padding-bottom: 14px; }
@@ -802,9 +810,9 @@ body.sheet-open { overflow: hidden; }
   .prow .pnum { font-size: 13px; }
 }
 
-@media (min-width: 906px) and (max-width: 1099px) {
-  .dash { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
-  .prow .pnum { font-size: 11px; }
+@media (min-width: 900px) and (max-width: 1099px) {
+  .dash { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .prow .pnum { font-size: 11.5px; }
 }
 
 /* 창이 좁아 요약의 거래 표가 들어갈 자리가 없을 때는 모바일과 같은 카드 목록으로 보여 준다 */
@@ -2983,6 +2991,11 @@ function periodTotalCell(t) {
     '<span class="pbar-mini pperiod-bar"><i class="' + (over ? 'over' : '') + '" style="width:' + pctv + '%"></i></span>' +
     '</span>';
 }
+/* 카테고리 표 금액 칸 클래스 — 숫자는 굵게, 음수(-) 금액은 빨간색(neg)으로 */
+function pnumCls(v, extra) {
+  var k = 'pnum' + (extra ? ' ' + extra : '');
+  return num(v) < 0 ? k + ' neg' : k;
+}
 function viewSummary() {
   var roll = rolloverTable(ui.month);
   var inc = incomeTable(ui.month);
@@ -3041,20 +3054,20 @@ function viewSummary() {
       return '<div class="prow" data-cat="' + c.id + '" style="--c:' + catColor(c.id) + '">' +
         '<span class="pname"><i class="dot" style="background:' + catColor(c.id) + '"></i>' + esc(c.name) +
         badge + '</span>' +
-        '<span class="pnum">' + fmt(c.budget) + '</span>' +
-        '<span class="pnum' + (c.carry ? ' carry' : '') + '">' + (c.carry ? signed(c.carry) : '—') + '</span>' +
-        '<span class="pnum">' + fmt(c.limit) + '</span>' +
-        '<span class="pnum">' + fmt(c.actual) + '</span>' +
+        '<span class="' + pnumCls(c.budget) + '">' + fmt(c.budget) + '</span>' +
+        '<span class="' + pnumCls(c.carry, c.carry ? 'carry' : '') + '">' + (c.carry ? signed(c.carry) : '—') + '</span>' +
+        '<span class="' + pnumCls(c.limit) + '">' + fmt(c.limit) + '</span>' +
+        '<span class="' + pnumCls(c.actual) + '">' + fmt(c.actual) + '</span>' +
         '<span class="pnum ' + (c.left < 0 ? 'neg' : 'pos') + '"><b>' + signed(c.left) + '</b></span>' +
         '<span class="pbar-mini"><i style="width:' + (c.limit ? clamp(c.actual / c.limit * 100, 0, 100).toFixed(1) : 0) + '%"></i></span>' +
         (hasPeriod ? periodCell(c) : '') +
         '</div>';
     }).join('') +
     '<div class="prow ptotal"><span class="pname">합계</span>' +
-    '<span class="pnum">' + fmt(roll.total.budget) + '</span>' +
-    '<span class="pnum">' + (roll.total.carry ? signed(roll.total.carry) : '—') + '</span>' +
-    '<span class="pnum">' + fmt(roll.total.limit) + '</span>' +
-    '<span class="pnum">' + fmt(roll.total.actual) + '</span>' +
+    '<span class="' + pnumCls(roll.total.budget) + '">' + fmt(roll.total.budget) + '</span>' +
+    '<span class="' + pnumCls(roll.total.carry) + '">' + (roll.total.carry ? signed(roll.total.carry) : '—') + '</span>' +
+    '<span class="' + pnumCls(roll.total.limit) + '">' + fmt(roll.total.limit) + '</span>' +
+    '<span class="' + pnumCls(roll.total.actual) + '">' + fmt(roll.total.actual) + '</span>' +
     '<span class="pnum ' + (roll.total.left < 0 ? 'neg' : 'pos') + '"><b>' + signed(roll.total.left) + '</b></span>' +
     '<span class="pbar-mini"></span>' +
     (hasPeriod ? periodTotalCell(roll.total) : '') + '</div>' +
@@ -3065,9 +3078,9 @@ function viewSummary() {
     '</section>';
 
   return monthBar() + '<div class="dash">' +
-    '<div class="col left">' + hero + goalCard + planCard + '</div>' +
+    '<div class="col left">' + hero + '</div>' +
+    '<div class="col right">' + goalCard + planCard + '</div>' +
     '<div class="col wide">' + catCard + '</div>' +
-    '<div class="col right">' + txPanel(true) + '</div>' +
     '</div>';
 }
 
