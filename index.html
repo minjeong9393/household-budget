@@ -143,8 +143,9 @@ input, select, textarea { font-family: inherit; font-size: 16px; color: inherit;
 .hero-amt.pos { color: var(--green); }
 .hero-amt.neg { color: var(--red); }
 .hero-sub { font-size: 12.5px; color: var(--ink3); }
+/* v28 — 이번 달 저축 카드 아래는 `누적 저축` · `남은 한도` 2칸 */
 .hero-side {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
   margin-top: 14px; padding-top: 13px; border-top: 1px dashed var(--line2);
 }
 .hs-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -3014,7 +3015,6 @@ function viewSummary() {
     '<div class="hero-side">' +
     '<div class="hs-row"><span>누적 저축</span><b>' + won(sav.row.cum) + '</b></div>' +
     '<div class="hs-row"><span>남은 한도</span><b class="' + (roll.total.left < 0 ? 'neg' : '') + '">' + won(roll.total.left) + '</b></div>' +
-    '<div class="hs-row"><span>기록</span><b>' + tot.count + '건</b></div>' +
     '</div>' +
     '</section>';
 
