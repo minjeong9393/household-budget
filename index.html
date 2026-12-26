@@ -697,11 +697,16 @@ body.sheet-open { overflow: hidden; }
   /* 왼쪽 히어로 카드가 오른쪽 두 카드와 같은 높이가 되게 늘려 준다 */
   .col.left .hero { flex: 1 1 auto; display: flex; flex-direction: column; margin-bottom: 0; }
   .col.left .hero .hero-side { margin-top: auto; }
-  .col.right { grid-area: right; display: block; min-width: 0; }
-  .col.right > .card:last-child { margin-bottom: 0; }
+  /* v31 — 오른쪽 소비 목표 카드를 왼쪽 히어로 카드와 같은 높이로 늘리고,
+     제목 아래 숫자·게이지는 남는 높이 안에서 세로 가운데에 오게 한다 */
+  .col.right { grid-area: right; display: flex; flex-direction: column; min-width: 0; }
+  .col.right > .card:last-child { flex: 1 1 auto; display: flex; flex-direction: column; margin-bottom: 0; }
+  .col.right .goalcard .goal-line { margin-top: auto; }
+  .col.right .goalcard .bar.big { margin-bottom: auto; }
+  .col.right .goalcard .empty-line { margin-top: auto; margin-bottom: auto; }
   .col.wide { grid-area: wide; min-width: 0; }
-  .card { padding: 18px; margin-bottom: 14px; }
-  .hero-amt { font-size: 34px; }
+  .card { padding: 12px; margin-bottom: 14px; }
+  .hero-amt { font-size: 30px; }
   .monthbar { padding-bottom: 14px; }
   .mb-label { font-size: 19px; }
 
@@ -716,7 +721,7 @@ body.sheet-open { overflow: hidden; }
   .ptable-head span:first-child { text-align: left; }
   .prow {
     display: grid; grid-template-columns: minmax(0, 1.7fr) .8fr .8fr .9fr .9fr 1fr;
-    gap: 8px; align-items: center; padding: 9px 0; flex-wrap: nowrap;
+    gap: 8px; align-items: center; padding: 8px 0; flex-wrap: nowrap;
   }
   .prow > * { order: 0 !important; }
   .prow .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
@@ -3035,20 +3040,6 @@ function viewSummary() {
       : '<p class="empty-line">이번 달 쓸 수 있는 금액을 정하면 게이지로 보여 드려요.</p>') +
     '</section>';
 
-  var planCard = '<section class="card plancard">' +
-    '<div class="card-head"><h2>계획 vs 실제</h2><span class="muted">' + monthLabel(ui.month) + '</span></div>' +
-    '<div class="planrow">' +
-    '<div class="pl-top"><span>지출</span><b>' + fmt(roll.total.actual) + ' <em>/ ' + fmt(roll.total.limit) + '</em></b></div>' +
-    '<div class="bar"><i class="fill ' + (roll.total.limit && roll.total.actual > roll.total.limit ? 'over' : '') + '" style="width:' +
-    (roll.total.limit ? clamp(roll.total.actual / roll.total.limit * 100, 0, 100).toFixed(1) : 0) + '%"></i></div>' +
-    '</div>' +
-    '<div class="planrow">' +
-    '<div class="pl-top"><span>수입</span><b>' + fmt(inc.total.actual) + ' <em>/ ' + fmt(inc.total.plan) + '</em></b></div>' +
-    '<div class="bar"><i class="fill income" style="width:' +
-    (inc.total.plan ? clamp(inc.total.actual / inc.total.plan * 100, 0, 100).toFixed(1) : 0) + '%"></i></div>' +
-    '</div>' +
-    '</section>';
-
   var hasPeriod = roll.cats.some(function (c) { return c.periodBudget > 0; });
   var catCard = '<section class="card catcard">' +
     '<div class="card-head"><h2>카테고리별 계획 · 이월</h2>' +
@@ -3086,7 +3077,7 @@ function viewSummary() {
 
   return monthBar() + '<div class="dash">' +
     '<div class="col left">' + hero + '</div>' +
-    '<div class="col right">' + goalCard + planCard + '</div>' +
+    '<div class="col right">' + goalCard + '</div>' +
     '<div class="col wide">' + catCard + '</div>' +
     '</div>';
 }
